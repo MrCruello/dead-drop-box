@@ -3,9 +3,10 @@ package org.deaddrop.core;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,13 +18,74 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Checks against independent OpenPGP implementations. Set RSOP to the path of rsop 0.14 or later. */
 class InteropTest {
     private static final String RSOP = System.getProperty("deaddrop.rsop", "");
 
+    /** The encrypt-web folder after "npm ci", to include the JavaScript encryptor. */
+    private static final String WEB = System.getProperty("deaddrop.web", "");
+
     @TempDir
     Path dir;
+
+    /** Encrypts with either of our two implementations. */
+    private void encrypt(boolean web, File cert, File data, String name, File message) throws Exception {
+        if (web) {
+            run(null, dir.resolve("node").toFile(), "node", WEB + "/test/encrypt-file.mjs", cert.getPath(),
+                data.getPath(), message.getPath(),
+                java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"));
+            return;
+        }
+        try (InputStream in = new FileInputStream(data); OutputStream out = new FileOutputStream(message)) {
+            Encryptor.encrypt(in, name, Encryptor.readKeys(new String(Files.readAllBytes(cert.toPath()))).get(0), out);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(KeyKind.class)
+    void webPageEncryptsForUs(KeyKind kind) throws Exception {
+        assumeTrue(!WEB.isEmpty(), "WEB not set");
+        File cert = file("cert.asc", Fixture.key(kind).armoredPublicKey.getBytes());
+        // With the 13 octets in front of the content, 262131 fills a chunk exactly.
+        for (int size : new int[] {0, 1, 3, 262_130, 262_131, 262_132, 1_000_000}) {
+            byte[] data = CryptoTest.random(size);
+            File message = dir.resolve("m").toFile();
+            encrypt(true, cert, file("data", data), "a", message);
+            assertDecrypts(message, data, kind);
+        }
+        File message = dir.resolve("m").toFile();
+        String name = "Zo\u00eb \u6587\u4ef6 " + "x".repeat(200) + ".pdf";
+        encrypt(true, cert, file("data", new byte[5]), name, message);
+        String received = new Decryptor(Fixture.KEYS).decrypt(message, OutputStream.nullOutputStream(), 100).fileName;
+        assertTrue(received.startsWith("Zo\u00eb \u6587\u4ef6 xx") && received.endsWith("x.pdf"), received);
+        assertEquals(150, received.getBytes("UTF-8").length);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void gnupgReadsWhatWeEncryptToItsOwnKey(boolean web) throws Exception {
+        assumeTrue(new File("/usr/bin/gpg").exists(), "gpg not installed");
+        assumeTrue(!web || !WEB.isEmpty(), "WEB not set");
+        File cert = dir.resolve("cert").toFile();
+        run(null, cert, "gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Test", "ed25519", "default", "0");
+        String fingerprint = "";
+        run(null, cert, "gpg", "--batch", "--with-colons", "--list-keys");
+        for (String line : Files.readAllLines(cert.toPath())) {
+            fingerprint = line.startsWith("fpr") && fingerprint.isEmpty() ? line.split(":")[9] : fingerprint;
+        }
+        run(null, cert, "gpg", "--batch", "--passphrase", "", "--quick-add-key", fingerprint, "cv25519", "encr", "0");
+        run(null, cert, "gpg", "--batch", "--armor", "--export");
+        for (int size : new int[] {0, 700_000}) {
+            byte[] data = CryptoTest.random(size);
+            File message = dir.resolve("m").toFile();
+            encrypt(web, cert, file("data", data), "a", message);
+            File clear = dir.resolve("clear").toFile();
+            run(null, clear, "gpg", "--batch", "--decrypt", message.getPath());
+            assertArrayEquals(data, Files.readAllBytes(clear.toPath()));
+        }
+    }
 
     private void run(File in, File out, String... command) throws Exception {
         File err = dir.resolve("err").toFile();
@@ -102,14 +164,13 @@ class InteropTest {
         File cert = dir.resolve("cert").toFile();
         run(secret, cert, RSOP, "extract-cert");
         byte[] data = CryptoTest.random(200_000);
-        File message = dir.resolve("m").toFile();
-        try (OutputStream out = new FileOutputStream(message)) {
-            Encryptor.encrypt(new ByteArrayInputStream(data), "a",
-                Encryptor.readKeys(new String(Files.readAllBytes(cert.toPath()))).get(0), out);
+        for (boolean web : WEB.isEmpty() ? new boolean[] {false} : new boolean[] {false, true}) {
+            File message = dir.resolve("m").toFile();
+            encrypt(web, cert, file("data", data), "a", message);
+            File clear = dir.resolve("clear").toFile();
+            run(message, clear, RSOP, "decrypt", secret.getPath());
+            assertArrayEquals(data, Files.readAllBytes(clear.toPath()));
         }
-        File clear = dir.resolve("clear").toFile();
-        run(message, clear, RSOP, "decrypt", secret.getPath());
-        assertArrayEquals(data, Files.readAllBytes(clear.toPath()));
     }
 
     @Test

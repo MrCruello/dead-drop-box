@@ -3,7 +3,6 @@ package org.deaddrop.android;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.UriPermission;
-import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import java.io.File;
@@ -11,6 +10,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import org.deaddrop.android.sender.Documents;
 import org.deaddrop.core.OutputFolder;
 
 /** Saves into the folder picked with the system's folder chooser. The system renames instead of overwriting. */
@@ -63,26 +63,9 @@ final class TreeFolder implements OutputFolder {
             throw new IOException("Access to the chosen folder was withdrawn", e);
         } finally {
             if (!complete) {
-                delete(resolver, target);
+                Documents.delete(resolver, target);
             }
         }
-        return name(resolver, target, safeName);
-    }
-
-    static void delete(ContentResolver resolver, Uri document) {
-        try {
-            DocumentsContract.deleteDocument(resolver, document);
-        } catch (FileNotFoundException | RuntimeException e) {
-            android.util.Log.w("DeadDrop", "Could not delete an incomplete file", e);
-        }
-    }
-
-    static String name(ContentResolver resolver, Uri document, String fallback) {
-        try (Cursor c = resolver.query(document,
-            new String[] {DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
-            return c != null && c.moveToFirst() && c.getString(0) != null ? c.getString(0) : fallback;
-        } catch (RuntimeException e) {
-            return fallback;
-        }
+        return Documents.name(resolver, target, safeName);
     }
 }

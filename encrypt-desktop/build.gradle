@@ -1,0 +1,12 @@
+plugins { id 'java-library' }
+tasks.withType(JavaCompile).configureEach { options.release = 17; options.encoding = 'UTF-8' }
+dependencies {
+    api project(':sender')
+    testImplementation project(':core')
+    testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform(); testLogging { events 'failed', 'skipped'; exceptionFormat 'full' } }
+
+apply from: rootProject.file('gradle/app-jar.gradle')
+tasks.named('appJar') { archiveBaseName = 'deaddrop-encrypt'; manifest { attributes 'Main-Class': 'org.deaddrop.encrypt.Main' } }

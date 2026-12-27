@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -51,7 +52,7 @@ public final class Encryptor {
     private Encryptor() {
     }
 
-    /** Reads all public keys in the text, in order. A drop box lists its strongest key first. */
+    /** Reads all public keys in the text, the strongest first. */
     public static List<Recipient> readKeys(String armored) throws IOException {
         List<Recipient> found = new ArrayList<>();
         Matcher blocks = BLOCK.matcher(armored);
@@ -63,8 +64,9 @@ public final class Encryptor {
                 // Only returns subkeys whose signatures by the primary key are valid.
                 List<OpenPGPCertificate.OpenPGPComponentKey> usable = certificate.getEncryptionKeys(new Date());
                 if (!usable.isEmpty()) {
-                    found.add(new Recipient(DropKey.group(certificate.getFingerprint()),
-                        describe(certificate), usable.get(0).getPGPPublicKey()));
+                    PGPPublicKey key = usable.get(0).getPGPPublicKey();
+                    found.add(new Recipient(Fingerprint.group(certificate.getFingerprint()),
+                        describe(key.getAlgorithm()), key));
                 }
             } catch (RuntimeException e) {
                 throw new IOException("Unreadable public key: " + e.getMessage(), e);
@@ -73,11 +75,16 @@ public final class Encryptor {
         if (found.isEmpty()) {
             throw new IOException("No usable OpenPGP public key found");
         }
+        found.sort(Comparator.comparingInt(r -> rank(r.encryptionKey.getAlgorithm())));
         return found;
     }
 
-    private static String describe(OpenPGPCertificate certificate) {
-        int algorithm = certificate.getEncryptionKeys(new Date()).get(0).getPGPPublicKey().getAlgorithm();
+    private static int rank(int algorithm) {
+        return algorithm == org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM1024_X448 ? 0
+            : algorithm == org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM768_X25519 ? 1 : 2;
+    }
+
+    private static String describe(int algorithm) {
         switch (algorithm) {
             case org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM1024_X448:
                 return "ML-KEM-1024+X448";

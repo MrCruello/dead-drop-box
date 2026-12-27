@@ -1,0 +1,10 @@
+plugins { id 'com.android.library' }
+// The encryption screen shared by both Android apps.
+android {
+    namespace 'org.deaddrop.android.sender'
+    compileSdk 36
+    defaultConfig { minSdk 26 }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    lint { warningsAsErrors false; abortOnError true; disable 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion' }
+}
+dependencies { api project(':sender') }

@@ -10,6 +10,17 @@
             android:inputType="textMultiLine|textNoSuggestions" android:lines="8" android:maxLines="8" android:textSize="12sp" android:typeface="monospace" />
         <Button android:id="@+id/load_key" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/load_key" />
+        <LinearLayout android:id="@+id/key_details" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/Label" android:labelFor="@+id/choice" android:text="@string/encrypt_to" />
+            <Spinner android:id="@+id/choice" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" />
+            <TextView style="@style/Label" android:text="@string/fingerprint" />
+            <TextView android:id="@+id/fingerprint" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textIsSelectable="true" android:typeface="monospace" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp"
+                android:text="@string/compare" />
+        </LinearLayout>
         <Button android:id="@+id/choose_encrypt" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/choose_encrypt" />
         <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"

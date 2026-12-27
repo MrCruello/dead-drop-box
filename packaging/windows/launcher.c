@@ -1,4 +1,5 @@
-/* Starts the bundled Java runtime with the application jar. Built twice: with a window (GUI) and as a console tool. */
+/* Starts the bundled Java runtime with an application jar. Built twice per app: with a window (GUI) and as a console
+   tool. JAR and TITLE come from build.sh. */
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>
@@ -14,7 +15,7 @@ static int fail(const wchar_t *text) {
 #ifdef CONSOLE
     fwprintf(stderr, L"%ls\n", text);
 #else
-    MessageBoxW(NULL, text, L"Dead drop", MB_ICONERROR);
+    MessageBoxW(NULL, text, TITLE, MB_ICONERROR);
 #endif
     return 1;
 }
@@ -44,7 +45,7 @@ int wmain(void) {
     if (!slash) return fail(L"Cannot find the program folder.");
     *slash = 0;
     if (_snwprintf(java, LIMIT - 1, L"%ls\\runtime\\bin\\" JAVA, dir) < 0
-        || _snwprintf(command, LIMIT - 1, L"\"%ls\" -jar \"%ls\\lib\\deaddrop.jar\" %ls", java, dir, arguments()) < 0) {
+        || _snwprintf(command, LIMIT - 1, L"\"%ls\" -jar \"%ls\\lib\\" JAR L"\" %ls", java, dir, arguments()) < 0) {
         return fail(L"The command line is too long.");
     }
     STARTUPINFOW si;
@@ -55,7 +56,7 @@ int wmain(void) {
     SetConsoleCtrlHandler(let_java_handle_it, TRUE);
 #endif
     if (!CreateProcessW(java, command, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
-        return fail(L"Cannot start Dead drop. Please install it again.");
+        return fail(L"Cannot start the program. Please install or unpack it again.");
     }
     DWORD code = 0;
 #ifdef CONSOLE

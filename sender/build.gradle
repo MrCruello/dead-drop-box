@@ -1,0 +1,8 @@
+plugins { id 'java-library' }
+// What a sender needs, without the server. Java 8 language and API level: everything here must also run on Android 8.0.
+tasks.named('compileJava') { options.release = 8; options.compilerArgs += ['-Xlint:-options'] }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+dependencies {
+    api "org.bouncycastle:bcpg-jdk18on:$bcVersion"
+    api "org.bouncycastle:bcprov-jdk18on:$bcVersion"
+}

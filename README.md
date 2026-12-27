@@ -83,7 +83,22 @@ HiddenServicePort 80 127.0.0.1:8080
 
 ## Sending a file
 
-With this program, on any platform, use *Encrypt a file*, or:
+Senders do not need the whole program. **Dead Drop Encrypt** only encrypts a file for a drop box. It has no server and
+never uses the network:
+
+- **Any modern browser:** `DeadDropEncrypt.html`. Save the page and open it; it also works offline. Files up to 2 GB.
+- **Android 8 or later:** `DeadDropEncrypt.apk`. It asks for no permissions, not even internet access.
+- **Windows 10 or 11, 64-bit:** unpack `DeadDropEncrypt-portable.zip`. Java is included.
+- **Java 17 or later:** `java -jar deaddrop-encrypt.jar` opens a window; add `key.asc report.pdf` to encrypt directly.
+
+Paste or load the public key, compare the fingerprint with the owner, choose the file, and upload the resulting `.pgp`
+file on the drop box page.
+
+The browser page is convenient, but has two limits. Its small OpenPGP encryptor is new and has not been independently
+audited, while the other apps use Bouncy Castle. And a tampered copy could reveal your files, so get it only from the
+Releases page or another source you trust. For the same reason, the drop box does not offer the page itself over HTTP.
+
+The full program can do the same with *Encrypt a file*, or:
 
 ```
 java -jar deaddrop.jar encrypt key.asc report.pdf
@@ -122,15 +137,16 @@ There is no key backup: if the device is lost, files encrypted to it but not yet
 
 ## Building
 
-Needs JDK 21, plus the Android SDK (`ANDROID_HOME`) for the Android app.
+Needs JDK 21, plus the Android SDK (`ANDROID_HOME`) for the Android apps and Node.js 22 for the web page.
 
 ```
-./gradlew :core:test :desktop:test :desktop:appJar      # desktop/build/app/deaddrop.jar
-./gradlew :android:testDebugUnitTest :android:assembleDebug
-packaging/windows/build.sh 1.0.0                        # needs nsis, mingw-w64 and zip on Linux
+(cd encrypt-web && npm ci && npm test && npm run build) # encrypt-web/build/DeadDropEncrypt.html
+./gradlew test appJar assembleDebug                     # the jars are in desktop/build/app and encrypt-desktop/build/app
+packaging/windows/build.sh 1.1.0                        # needs nsis, mingw-w64 and zip on Linux
 ```
 
-Set `RSOP` to an `rsop` 0.14 binary to include the interoperability tests with it.
+Set `RSOP` to an `rsop` 0.14 binary to include the interoperability tests with it. After `npm ci`, the Java
+tests also decrypt what the web page's code encrypts.
 
 ### Releasing
 

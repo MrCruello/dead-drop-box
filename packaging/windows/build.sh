@@ -1,11 +1,10 @@
 #!/bin/bash
-# Builds the Windows installer and portable zip on Linux.
-# Needs: JDK 21 (JAVA_HOME or PATH), nsis, gcc-mingw-w64-x86-64, zip, curl. Run "./gradlew :desktop:appJar" first.
+# Builds the Windows installer and the portable zips on Linux.
+# Needs: JDK 21 (JAVA_HOME or PATH), nsis, gcc-mingw-w64-x86-64, zip, curl. Run "./gradlew appJar" first.
 set -euo pipefail
 cd "$(dirname "$0")"
 root=$(cd ../.. && pwd)
 version=${1:?usage: build.sh VERSION}
-jar=$root/desktop/build/app/deaddrop.jar
 work=$root/build/windows
 out=$root/build/dist
 source ./jdk.properties
@@ -16,24 +15,34 @@ zip=${WINDOWS_JDK_ZIP:-$work/windows-jdk.zip}
 [ -f "$zip" ] || curl -fsSL -o "$zip" "$JDK_URL"
 echo "$JDK_SHA256  $zip" | sha256sum -c -
 
-rm -rf "$work/jdk" "$work/DeadDrop"
-mkdir -p "$work/jdk" "$work/DeadDrop/lib"
+rm -rf "$work/jdk" "$work/runtime" "$work/DeadDrop" "$work/DeadDropEncrypt"
+mkdir -p "$work/jdk"
 unzip -q "$zip" '*/jmods/*' -d "$work/jdk"
 "$jlink" --module-path "$(echo "$work"/jdk/*/jmods)" --strip-debug --no-header-files --no-man-pages --compress zip-6 \
   --add-modules java.base,java.desktop,java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.charsets,jdk.crypto.mscapi \
-  --output "$work/DeadDrop/runtime"
-cp "$jar" "$work/DeadDrop/lib/"
+  --output "$work/runtime"
 
 cc=x86_64-w64-mingw32-gcc
 echo '1 ICON "icon.ico"' > "$work/icon.rc"
 x86_64-w64-mingw32-windres -I . "$work/icon.rc" -O coff -o "$work/icon.o"
 flags=(-municode -Os -s -Wall -Wextra -Werror launcher.c "$work/icon.o")
-$cc "${flags[@]}" -mwindows -o "$work/DeadDrop/DeadDrop.exe"
-$cc "${flags[@]}" -DCONSOLE -mconsole -o "$work/DeadDrop/deaddrop-cli.exe"
-sed 's/$/\r/' README.txt > "$work/DeadDrop/README.txt"
-(cat "$root/LICENSE"; echo; cat "$root/THIRD-PARTY.txt") > "$work/DeadDrop/LICENSES.txt"
 
-rm -f "$out/DeadDrop-portable.zip"
-(cd "$work" && zip -qr9 "$out/DeadDrop-portable.zip" DeadDrop)
+# stage NAME CLI JAR TITLE README
+stage() {
+  local dir=$work/$1
+  mkdir -p "$dir/lib"
+  cp -r "$work/runtime" "$dir/runtime"
+  cp "$3" "$dir/lib/"
+  local names=("-DJAR=L\"$(basename "$3")\"" "-DTITLE=L\"$4\"")
+  $cc "${flags[@]}" "${names[@]}" -mwindows -o "$dir/$1.exe"
+  $cc "${flags[@]}" "${names[@]}" -DCONSOLE -mconsole -o "$dir/$2.exe"
+  sed 's/$/\r/' "$5" > "$dir/README.txt"
+  (cat "$root/LICENSE"; echo; cat "$root/THIRD-PARTY.txt") > "$dir/LICENSES.txt"
+  rm -f "$out/$1-portable.zip"
+  (cd "$work" && zip -qr9 "$out/$1-portable.zip" "$1")
+}
+stage DeadDrop deaddrop-cli "$root/desktop/build/app/deaddrop.jar" "Dead drop" README.txt
+stage DeadDropEncrypt deaddrop-encrypt-cli "$root/encrypt-desktop/build/app/deaddrop-encrypt.jar" "Dead Drop Encrypt" README-encrypt.txt
+
 makensis -V2 -NOCD "-DVERSION=$version" "-DAPPDIR=$work/DeadDrop" "-DOUTFILE=$out/DeadDrop-Setup.exe" installer.nsi
 ls -l "$out"

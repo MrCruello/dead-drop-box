@@ -1,5 +1,5 @@
 # Installs the real setup program and checks it on a real Windows: at login, at boot, upload, uninstall.
-param([Parameter(Mandatory)] [string] $Setup)
+param([Parameter(Mandatory)] [string] $Setup, [Parameter(Mandatory)] [string] $EncryptZip)
 $ErrorActionPreference = 'Stop'
 $app = "$env:LOCALAPPDATA\Programs\DeadDrop"
 $data = "$env:LOCALAPPDATA\DeadDrop"
@@ -33,6 +33,21 @@ Invoke-DeadDrop autostart login
 WaitForServer
 Check ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').DeadDrop -like '*serve*') 'login entry'
 Upload 'login test.txt'
+
+# The encryption app for senders, without Java installed for it.
+Expand-Archive $EncryptZip -DestinationPath sender
+$sender = Resolve-Path sender\DeadDropEncrypt
+$name = "sender t`u{e9}st.txt"
+Set-Content -Path $name -Value 'from the sender'
+& "$sender\deaddrop-encrypt-cli.exe" keys.asc $name
+Check ($LASTEXITCODE -eq 0) 'sender app encrypts'
+Check ((curl.exe -s -o NUL -w '%{http_code}' -T "$name.pgp" "$url/upload/") -eq '200') 'sender app upload accepted'
+Check ((Get-Content "$out\$name") -eq 'from the sender') 'sender app file decrypted'
+Start-Process "$sender\DeadDropEncrypt.exe"
+Start-Sleep 6
+$window = Get-Process javaw | Where-Object Path -like "$sender*"
+Check ($window.MainWindowTitle -eq 'Dead Drop Encrypt') 'sender app window opens'
+$window | Stop-Process
 $acl = Get-Acl "$data\keys\key-1.secret"
 Check (@($acl.Access).Count -eq 1) 'only the owner can read the keys'
 

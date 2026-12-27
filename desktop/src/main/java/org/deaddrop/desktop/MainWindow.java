@@ -55,10 +55,10 @@ import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import javax.swing.UIManager;
 import org.deaddrop.core.DropBox;
-import org.deaddrop.core.Encryptor;
 import org.deaddrop.core.Runner;
 import org.deaddrop.core.Settings;
 import org.deaddrop.core.StartMode;
+import org.deaddrop.encrypt.EncryptPanel;
 
 /** The desktop window. It can run the server itself, or control the one started by the operating system. */
 final class MainWindow {
@@ -96,7 +96,7 @@ final class MainWindow {
             error(e);
             tabs.addTab("Settings", new JScrollPane(settingsTab(new Settings())));
         }
-        tabs.addTab("Encrypt a file", encryptTab());
+        tabs.addTab("Encrypt a file", new EncryptPanel());
         frame.setContentPane(tabs);
         frame.setIconImage(icon(64));
         frame.setMinimumSize(new Dimension(700, 560));
@@ -445,59 +445,6 @@ final class MainWindow {
         small.setFont(small.getFont().deriveFont(small.getFont().getSize2D() - 1));
         both.add(small, BorderLayout.SOUTH);
         form.add(both, right);
-    }
-
-    // ---- Encrypt
-
-    private JComponent encryptTab() {
-        JPanel form = new JPanel(new GridBagLayout());
-        form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        JTextArea keyText = new JTextArea(9, 40);
-        keyText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
-        JButton load = new JButton("Load key file...");
-        JTextField file = new JTextField(30);
-        JButton browse = new JButton("Choose...");
-        browse.addActionListener(e -> choose(file, JFileChooser.FILES_ONLY));
-        load.addActionListener(e -> {
-            JTextField chosen = new JTextField();
-            choose(chosen, JFileChooser.FILES_ONLY);
-            if (!chosen.getText().isEmpty()) {
-                try {
-                    keyText.setText(Files.readString(Path.of(chosen.getText())));
-                    keyText.setCaretPosition(0);
-                } catch (IOException ex) {
-                    error(ex);
-                }
-            }
-        });
-        JPanel fileRow = new JPanel(new BorderLayout(6, 0));
-        fileRow.add(file);
-        fileRow.add(browse, BorderLayout.EAST);
-        row(form, "Public key", new JScrollPane(keyText), "Paste it from the drop box page. The first usable key is used.");
-        row(form, "", load, null);
-        row(form, "File", fileRow, null);
-        JButton encrypt = new JButton("Encrypt");
-        encrypt.addActionListener(e -> {
-            Path in = Path.of(file.getText().trim());
-            Path out = Path.of(in + ".pgp");
-            String text = keyText.getText();
-            background(() -> {
-                if (!Files.isRegularFile(in)) {
-                    throw new IOException("Choose a file to encrypt");
-                }
-                Encryptor.Recipient recipient = Encryptor.readKeys(text).get(0);
-                Main.encrypt(in, out, recipient);
-                return recipient;
-            }, r -> JOptionPane.showMessageDialog(frame, "Encrypted with " + r.description + "\n\nKey fingerprint:\n"
-                + r.fingerprint.replaceAll("(.{40})", "$1\n") + "\n\nSaved as " + out
-                + "\n\nCompare the fingerprint with the owner before you upload."));
-        });
-        row(form, "", encrypt, null);
-        GridBagConstraints filler = new GridBagConstraints();
-        filler.gridy = 100;
-        filler.weighty = 1;
-        form.add(Box.createGlue(), filler);
-        return form;
     }
 
     // ---- Helpers

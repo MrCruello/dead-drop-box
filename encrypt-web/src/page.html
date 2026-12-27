@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{SCRIPT_HASH}}'; style-src '{{STYLE_HASH}}'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Dead Drop Encrypt</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<main>
+<h1>Dead Drop Encrypt</h1>
+<p>Encrypts a file for a drop box, on this device. This page works offline and never sends anything.</p>
+<noscript><p class="problem">This page needs JavaScript.</p></noscript>
+
+<h2>1. Public key</h2>
+<label for="key">Paste a public key from the drop box page</label>
+<textarea id="key" rows="7" spellcheck="false" autocomplete="off" aria-describedby="key-problem"></textarea>
+<label for="key-file">Or load a key file</label>
+<input id="key-file" type="file">
+<p id="key-problem" class="problem" role="alert"></p>
+<div id="key-details" hidden>
+<label for="choice">Encrypt to</label>
+<select id="choice"></select>
+<p id="fingerprint-label">Key fingerprint</p>
+<output id="fingerprint" for="choice" aria-labelledby="fingerprint-label"></output>
+<p>Compare the fingerprint with the owner of the drop box, through another channel.</p>
+</div>
+
+<h2>2. File</h2>
+<label for="file">File to encrypt</label>
+<input id="file" type="file">
+<button id="encrypt" type="button" disabled>Encrypt</button>
+<p id="status" role="status"></p>
+<p id="problem" class="problem" role="alert"></p>
+<p id="done" hidden><a id="save"></a></p>
+
+<footer>
+<p>Get this page only from a source you trust: a tampered copy could reveal your files. Its small OpenPGP encryptor has
+not been independently audited. Version {{VERSION}}.</p>
+<details><summary>Licenses</summary><pre>{{LICENSES}}</pre></details>
+</footer>
+</main>
+<script>{{SCRIPT}}</script>
+</body>
+</html>

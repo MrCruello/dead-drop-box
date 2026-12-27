@@ -1,0 +1,16 @@
+// One runnable jar with everything inside.
+tasks.register('appJar', Jar) {
+    archiveVersion = ''
+    destinationDirectory = layout.buildDirectory.dir('app')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest { attributes 'Implementation-Version': project.version, 'Multi-Release': 'true' }
+    from sourceSets.main.output
+    from(rootProject.files('LICENSE', 'THIRD-PARTY.txt')) { into 'META-INF/deaddrop' }
+    dependsOn configurations.runtimeClasspath
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    // Signatures of the original jars no longer match once they are merged.
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/*.EC', '**/module-info.class'
+}
+assemble.dependsOn 'appJar'

@@ -12,6 +12,7 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.deaddrop.android.sender.Documents;
 import org.deaddrop.core.Settings;
 import org.deaddrop.core.StartMode;
 
@@ -81,7 +82,7 @@ public class SettingsActivity extends Activity {
         if (!folder.isEmpty()) {
             Uri tree = Uri.parse(folder);
             String id = DocumentsContract.getTreeDocumentId(tree);
-            name = TreeFolder.name(getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(tree, id), id);
+            name = Documents.name(getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(tree, id), id);
         }
         ((TextView) findViewById(R.id.folder)).setText(name);
     }

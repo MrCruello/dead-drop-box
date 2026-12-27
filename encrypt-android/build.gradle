@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+def parts = project.version.tokenize('.')*.toInteger()
+android {
+    namespace 'org.deaddrop.encrypt'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'org.deaddrop.encrypt'
+        minSdk 26
+        targetSdk 36
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName project.version
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    // The release APK is left unsigned here. Only the release workflow has the signing key.
+    buildTypes { release { minifyEnabled false } }
+    packaging { resources { excludes += ['META-INF/INDEX.LIST', 'META-INF/LICENSE.md', 'META-INF/io.netty.versions.properties',
+        'META-INF/versions/9/OSGI-INF/MANIFEST.MF', 'META-INF/license/**', 'META-INF/native-image/**', 'META-INF/maven/**'] } }
+    lint { warningsAsErrors false; abortOnError true; disable 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion' }
+    // The license and those of the bundled libraries travel inside the APK.
+    sourceSets { main { assets.srcDir layout.buildDirectory.dir('licenses') } }
+    testOptions { unitTests { includeAndroidResources = true } }
+}
+dependencies {
+    implementation project(':android-sender')
+    testImplementation project(':core')
+    testImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+def copyLicenses = tasks.register('copyLicenses', Copy) {
+    from rootProject.files('LICENSE', 'THIRD-PARTY.txt')
+    into layout.buildDirectory.dir('licenses')
+}
+tasks.named('preBuild') { dependsOn copyLicenses }
+tasks.withType(Test).configureEach { testLogging { events 'failed', 'skipped'; exceptionFormat 'full' } }

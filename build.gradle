@@ -1,3 +1,6 @@
-plugins { id 'com.android.application' version '8.13.2' apply false }
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+    id 'com.android.library' version '8.13.2' apply false
+}
 ext { bcVersion = '1.87'; nettyVersion = '4.1.142.Final'; junitVersion = '5.13.4' }
-allprojects { group = 'org.deaddrop'; version = '1.0.0' }
+allprojects { group = 'org.deaddrop'; version = '1.1.0' }

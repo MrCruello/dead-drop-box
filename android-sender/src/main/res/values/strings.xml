@@ -1,0 +1,14 @@
+<resources>
+    <string name="encrypt_file">Encrypt a file</string>
+    <string name="public_key">Public key, pasted from the drop box page</string>
+    <string name="load_key">Load key file</string>
+    <string name="choose_encrypt">Choose a file and encrypt it</string>
+    <string name="encrypting">Encrypting…</string>
+    <string name="encrypted">Encrypted with %1$s.\n\nKey fingerprint:\n%2$s\n\nNow upload the encrypted file on the drop box page.</string>
+    <string name="failed">Failed: %1$s</string>
+    <string name="encrypt_to">Encrypt to</string>
+    <string name="fingerprint">Key fingerprint</string>
+    <string name="compare">Compare the fingerprint with the owner of the drop box.</string>
+    <string name="key_too_large">This file is too large to be a public key</string>
+    <string name="choose_key_again">Choose the public key again</string>
+</resources>

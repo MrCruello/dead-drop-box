@@ -17,6 +17,7 @@ import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
+import org.deaddrop.android.sender.EncryptActivity;
 import org.deaddrop.core.Runner;
 import org.deaddrop.core.Settings;
 
@@ -93,7 +94,7 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Intent.ACTION_VIEW,
                 Uri.parse("http://" + host + ":" + s.port + s.pathPrefix + "/")));
         } catch (IOException | ActivityNotFoundException e) {
-            Toast.makeText(this, getString(R.string.failed, e.getMessage()), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(org.deaddrop.android.sender.R.string.failed, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -105,7 +106,7 @@ public class MainActivity extends Activity {
                     Runner.requestNewKeys(App.of(this).dataDir());
                     Toast.makeText(this, R.string.replace_done, Toast.LENGTH_LONG).show();
                 } catch (IOException e) {
-                    Toast.makeText(this, getString(R.string.failed, e.getMessage()), Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, getString(org.deaddrop.android.sender.R.string.failed, e.getMessage()), Toast.LENGTH_LONG).show();
                 }
             }).show();
     }

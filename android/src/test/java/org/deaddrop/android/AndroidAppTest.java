@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.widget.EditText;
 import android.widget.Switch;
 import android.widget.TextView;
+import org.deaddrop.android.sender.EncryptActivity;
 import org.deaddrop.core.SecretProtector;
 import org.deaddrop.core.Settings;
 import org.deaddrop.core.StartMode;
@@ -122,7 +123,7 @@ public class AndroidAppTest {
     @Test
     public void encryptScreenOpens() {
         EncryptActivity activity = Robolectric.setupActivity(EncryptActivity.class);
-        activity.findViewById(R.id.choose_encrypt).performClick();
+        activity.findViewById(org.deaddrop.android.sender.R.id.load_key).performClick();
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, shadowOf(activity).getNextStartedActivity().getAction());
     }
 

@@ -6,14 +6,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import org.bouncycastle.bcpg.ArmoredOutputStream;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPPrivateKey;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPSecretKey;
 import org.bouncycastle.openpgp.PGPSecretKeyRing;
-import org.bouncycastle.util.encoders.Hex;
 
 /** One loaded key, ready to publish and to decrypt with. */
 public final class DropKey {
@@ -46,7 +44,7 @@ public final class DropKey {
             }
         }
         this.recipients = Collections.unmodifiableList(found);
-        this.fingerprint = group(ring.getPublicKey().getFingerprint());
+        this.fingerprint = Fingerprint.group(ring.getPublicKey().getFingerprint());
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ArmoredOutputStream.Builder armor = ArmoredOutputStream.builder().clearHeaders();
@@ -58,17 +56,5 @@ public final class DropKey {
             }
         }
         this.armoredPublicKey = new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.US_ASCII);
-    }
-
-    static String group(byte[] fingerprint) {
-        String hex = Hex.toHexString(fingerprint).toUpperCase(Locale.ROOT);
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < hex.length(); i += 4) {
-            if (i > 0) {
-                out.append(' ');
-            }
-            out.append(hex, i, Math.min(hex.length(), i + 4));
-        }
-        return out.toString();
     }
 }

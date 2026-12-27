@@ -1,22 +1,15 @@
 package org.deaddrop.desktop;
 
 import java.awt.GraphicsEnvironment;
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.Console;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.deaddrop.core.DropBox;
 import org.deaddrop.core.DropKey;
-import org.deaddrop.core.Encryptor;
 import org.deaddrop.core.Runner;
 import org.deaddrop.core.Settings;
 import org.deaddrop.core.StartMode;
@@ -180,25 +173,6 @@ public final class Main {
         if (args.size() < 2 || args.size() > 3) {
             throw new IllegalArgumentException("encrypt needs a key file and a file");
         }
-        Path file = Path.of(args.get(1));
-        Path out = args.size() == 3 ? Path.of(args.get(2)) : Path.of(file + ".pgp");
-        Encryptor.Recipient recipient = Encryptor.readKeys(Files.readString(Path.of(args.get(0)))).get(0);
-        encrypt(file, out, recipient);
-        System.err.println("Encrypted with " + recipient.description + ", key " + recipient.fingerprint + "\n" + out);
-    }
-
-    /** Never overwrites, and leaves nothing behind when it fails. */
-    static void encrypt(Path file, Path out, Encryptor.Recipient recipient) throws IOException {
-        try (InputStream in = new BufferedInputStream(Files.newInputStream(file))) {
-            try (OutputStream target = new BufferedOutputStream(
-                Files.newOutputStream(out, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))) {
-                Encryptor.encrypt(in, file.getFileName().toString(), recipient, target);
-            } catch (java.nio.file.FileAlreadyExistsException e) {
-                throw new IOException(out + " already exists", e);
-            } catch (IOException e) {
-                Files.deleteIfExists(out);
-                throw e;
-            }
-        }
+        org.deaddrop.encrypt.Main.encrypt(args);
     }
 }

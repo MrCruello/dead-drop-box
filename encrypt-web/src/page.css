@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; --line: #8888; --soft: #8882; --problem: #b3261e }
+@media (prefers-color-scheme: dark) { :root { --problem: #ffb4ab } }
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 1.5rem 1rem }
+main { max-width: 44rem; margin: 0 auto }
+h1 { margin: 0 0 .5rem; font-size: 1.75rem }
+h2 { margin: 2rem 0 .25rem; font-size: 1.25rem }
+p { margin: .5rem 0 }
+label, #fingerprint-label { display: block; margin: .9rem 0 .3rem; font-weight: 600 }
+textarea, select, input, button { font: inherit; box-sizing: border-box; max-width: 100% }
+textarea { width: 100%; font: .8rem/1.4 ui-monospace, monospace; padding: .5rem; resize: vertical }
+select { width: 100%; min-height: 2.75rem; padding: 0 .5rem }
+input[type=file] { display: block; width: 100%; padding: .4rem 0 }
+button, #save { display: inline-block; margin-top: 1rem; padding: .65rem 1.4rem; border-radius: .4rem;
+  border: 1px solid #1f4e5f; background: #1f4e5f; color: #fff; text-decoration: none; cursor: pointer; overflow-wrap: anywhere }
+button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 3px solid #4a9ab5; outline-offset: 2px }
+#fingerprint { display: block; font: .9rem/1.5 ui-monospace, monospace; background: var(--soft); padding: .5rem; border-radius: .4rem }
+.problem { color: var(--problem); font-weight: 600 }
+.problem:empty, #status:empty { display: none }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--line); font-size: .875rem }
+pre { overflow: auto; max-height: 20rem; background: var(--soft); padding: .6rem; font-size: .75rem; white-space: pre-wrap }

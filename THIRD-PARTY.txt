@@ -22,6 +22,9 @@ Dead drop includes the following third-party software.
 4. Amazon Corretto 21, a build of OpenJDK (Windows version only), GNU General Public License version 2 with the
    Classpath Exception. License texts are in runtime\legal. Source code: https://github.com/corretto/corretto-21
 
+5. noble ciphers, curves, hashes and post-quantum (DeadDropEncrypt.html only), Copyright (c) 2022-2024 Paul Miller
+   (https://paulmillr.com), Copyright (c) 2016 Thomas Pornin, MIT License. The page itself contains the full text.
+
 --------------------------------------------------------------------------------------------------------------------
 
                                  Apache License
