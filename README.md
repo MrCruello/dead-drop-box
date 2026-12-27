@@ -139,4 +139,7 @@ Set the version in `build.gradle`, then press Actions → Build → Run workflow
 APK and publishes the release. It needs these repository secrets: `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`.
 
-Third-party licenses are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+## License
+
+Dead drop is under the [MIT License](LICENSE). The bundled libraries keep their own licenses, listed in
+[THIRD-PARTY.txt](THIRD-PARTY.txt).

@@ -31,7 +31,7 @@ flags=(-municode -Os -s -Wall -Wextra -Werror launcher.c "$work/icon.o")
 $cc "${flags[@]}" -mwindows -o "$work/DeadDrop/DeadDrop.exe"
 $cc "${flags[@]}" -DCONSOLE -mconsole -o "$work/DeadDrop/deaddrop-cli.exe"
 sed 's/$/\r/' README.txt > "$work/DeadDrop/README.txt"
-cp "$root/THIRD-PARTY.txt" "$work/DeadDrop/LICENSES.txt"
+(cat "$root/LICENSE"; echo; cat "$root/THIRD-PARTY.txt") > "$work/DeadDrop/LICENSES.txt"
 
 rm -f "$out/DeadDrop-portable.zip"
 (cd "$work" && zip -qr9 "$out/DeadDrop-portable.zip" DeadDrop)
