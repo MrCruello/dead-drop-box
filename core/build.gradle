@@ -1,0 +1,21 @@
+plugins { id 'java-library' }
+// Java 8 language and API level: everything here must also run on Android 8.0.
+tasks.named('compileJava') { options.release = 8; options.compilerArgs += ['-Xlint:-options'] }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+dependencies {
+    api "org.bouncycastle:bcpg-jdk18on:$bcVersion"
+    api "org.bouncycastle:bcprov-jdk18on:$bcVersion"
+    implementation "io.netty:netty-codec-http:$nettyVersion"
+    implementation "io.netty:netty-handler:$nettyVersion"
+    testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test {
+    useJUnitPlatform()
+    maxParallelForks = 3
+    maxHeapSize = '768m'
+    systemProperty 'deaddrop.rsop', System.getenv('RSOP') ?: ''
+    // Interop results depend on the external tools, so never reuse a cached result.
+    outputs.upToDateWhen { false }
+    testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
+}

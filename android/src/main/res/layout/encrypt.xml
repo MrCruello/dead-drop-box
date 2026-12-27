@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:fitsSystemWindows="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:padding="16dp">
+        <TextView style="@style/Heading" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/encrypt_file" android:accessibilityHeading="true" />
+        <TextView style="@style/Label" android:labelFor="@+id/key_text" android:text="@string/public_key" />
+        <EditText android:id="@+id/key_text" style="@style/Field" android:gravity="top" android:importantForAutofill="no"
+            android:inputType="textMultiLine|textNoSuggestions" android:lines="8" android:maxLines="8" android:textSize="12sp" android:typeface="monospace" />
+        <Button android:id="@+id/load_key" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/load_key" />
+        <Button android:id="@+id/choose_encrypt" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/choose_encrypt" />
+        <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+            android:accessibilityLiveRegion="polite" android:textIsSelectable="true" />
+    </LinearLayout>
+</ScrollView>

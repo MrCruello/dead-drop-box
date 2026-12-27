@@ -1,0 +1,63 @@
+package org.deaddrop.core;
+
+import java.util.List;
+
+/** Renders the public page. No scripts, no external resources. */
+final class WebPage {
+    private static final String STYLE = ":root{color-scheme:light dark;--line:#8886;--soft:#8881}"
+        + "body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem 1rem}"
+        + "h1{margin:0 0 .5rem}h2{margin:2rem 0 .5rem;font-size:1.25rem}h3{margin:0;font-size:1.05rem}"
+        + "section.key,form{border:1px solid var(--line);border-radius:.6rem;padding:1rem;margin:.8rem 0}"
+        + "code,pre{font-family:ui-monospace,monospace;font-size:.85rem}"
+        + "code.fp{display:block;overflow-wrap:anywhere;background:var(--soft);padding:.5rem;border-radius:.4rem}"
+        + "pre{overflow:auto;max-height:18rem;background:var(--soft);padding:.6rem;border-radius:.4rem}"
+        + "input[type=file]{display:block;width:100%;margin:.6rem 0}"
+        + "button{font:inherit;padding:.6rem 1.2rem;border-radius:.4rem;border:1px solid var(--line);cursor:pointer}"
+        + "p{margin:.5rem 0}";
+
+    private WebPage() {
+    }
+
+    static String home(Settings settings, List<DropKey> keys) {
+        String base = settings.pathPrefix;
+        String url = settings.publicUrl.isEmpty() ? "http://ADDRESS" + base + "/"
+            : settings.publicUrl.replaceAll("/+$", "") + "/";
+        StringBuilder html = new StringBuilder(256 * 1024);
+        html.append("<h1>").append(escape(settings.title)).append("</h1>")
+            .append("<p>Encrypt your file to <strong>one</strong> of the public keys below, then upload the encrypted")
+            .append(" file. Anything else is rejected and erased.</p>")
+            .append("<h2>1. Choose a public key</h2><p>Use the first key your OpenPGP software supports. Check the")
+            .append(" fingerprint with the owner through another channel.</p>");
+        for (DropKey key : keys) {
+            html.append("<section class=key><h3>").append(key.kind.id).append(". ").append(escape(key.kind.title))
+                .append("</h3><p>").append(escape(key.kind.algorithms)).append("</p><code class=fp>")
+                .append(key.fingerprint).append("</code><p><a href=\"").append(base).append("/keys/")
+                .append(key.kind.id).append(".asc\">Download key ").append(key.kind.id)
+                .append("</a></p><details><summary>Show key text</summary><pre>")
+                .append(escape(key.armoredPublicKey)).append("</pre></details></section>");
+        }
+        html.append("<p><a href=\"").append(base).append("/keys/all.asc\">Download all keys in one file</a> (GnuPG cannot read this file; use key 3)</p>")
+            .append("<h2>2. Upload the encrypted file</h2><form method=post enctype=\"multipart/form-data\" action=\"")
+            .append(base).append("/upload\"><label for=f>Encrypted file (.pgp, .gpg or .asc), at most ")
+            .append(settings.maxUploadMb).append(" MB</label><input id=f type=file name=file required>")
+            .append("<button>Upload</button></form><p>Or from a command line:</p><pre>curl -T file.pgp ")
+            .append(escape(url)).append("upload/</pre>");
+        return page(settings.title, html.toString());
+    }
+
+    static String message(Settings settings, String heading, String text) {
+        return page(heading, "<h1>" + escape(heading) + "</h1><p>" + escape(text) + "</p><p><a href=\""
+            + settings.pathPrefix + "/\">Back</a></p>");
+    }
+
+    private static String page(String title, String body) {
+        return "<!DOCTYPE html><html lang=en><head><meta charset=utf-8>"
+            + "<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>" + escape(title)
+            + "</title><style>" + STYLE + "</style></head><body>" + body + "</body></html>";
+    }
+
+    static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+            .replace("'", "&#39;");
+    }
+}

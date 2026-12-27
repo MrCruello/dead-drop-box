@@ -1,0 +1,26 @@
+plugins { id 'java' }
+tasks.withType(JavaCompile).configureEach { options.release = 17; options.encoding = 'UTF-8' }
+dependencies {
+    implementation project(':core')
+    testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform(); testLogging { events 'failed', 'skipped'; exceptionFormat 'full' } }
+
+// One runnable jar with everything inside.
+tasks.register('appJar', Jar) {
+    archiveBaseName = 'deaddrop'
+    archiveVersion = ''
+    destinationDirectory = layout.buildDirectory.dir('app')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest { attributes 'Main-Class': 'org.deaddrop.desktop.Main', 'Implementation-Version': project.version,
+        'Multi-Release': 'true' }
+    from sourceSets.main.output
+    dependsOn configurations.runtimeClasspath
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    // Signatures of the original jars no longer match once they are merged.
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/*.EC', '**/module-info.class'
+}
+assemble.dependsOn 'appJar'

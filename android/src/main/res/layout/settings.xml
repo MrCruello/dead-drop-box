@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:fitsSystemWindows="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:padding="16dp">
+        <TextView style="@style/Heading" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/settings" android:accessibilityHeading="true" />
+        <TextView style="@style/Label" android:text="@string/folder" />
+        <TextView android:id="@+id/folder" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <Button android:id="@+id/choose" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/choose" />
+        <TextView style="@style/Label" android:labelFor="@+id/title" android:text="@string/page_title" />
+        <EditText android:id="@+id/title" style="@style/Field" android:inputType="textCapSentences" android:importantForAutofill="no" />
+        <Switch android:id="@+id/restricted" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/restricted" />
+        <TextView style="@style/Label" android:labelFor="@+id/username" android:text="@string/username" />
+        <EditText android:id="@+id/username" style="@style/Field" android:inputType="text|textNoSuggestions" android:autofillHints="username" />
+        <TextView style="@style/Label" android:labelFor="@+id/password" android:text="@string/password" />
+        <EditText android:id="@+id/password" style="@style/Field" android:inputType="textPassword" android:autofillHints="password" android:hint="@string/password_hint" />
+        <TextView style="@style/Label" android:labelFor="@+id/bind" android:text="@string/bind" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/bind_hint" />
+        <EditText android:id="@+id/bind" style="@style/Field" android:inputType="text|textNoSuggestions" android:importantForAutofill="no" />
+        <TextView style="@style/Label" android:labelFor="@+id/port" android:text="@string/port" />
+        <EditText android:id="@+id/port" style="@style/Field" android:inputType="number" android:importantForAutofill="no" />
+        <TextView style="@style/Label" android:labelFor="@+id/public_url" android:text="@string/public_url" />
+        <EditText android:id="@+id/public_url" style="@style/Field" android:inputType="textUri" android:importantForAutofill="no" />
+        <TextView style="@style/Label" android:labelFor="@+id/prefix" android:text="@string/prefix" />
+        <EditText android:id="@+id/prefix" style="@style/Field" android:inputType="textUri" android:importantForAutofill="no" />
+        <TextView style="@style/Label" android:labelFor="@+id/proxies" android:text="@string/proxies" />
+        <EditText android:id="@+id/proxies" style="@style/Field" android:inputType="text|textNoSuggestions" android:importantForAutofill="no" />
+        <TextView style="@style/Label" android:labelFor="@+id/max_upload" android:text="@string/max_upload" />
+        <EditText android:id="@+id/max_upload" style="@style/Field" android:inputType="number" android:importantForAutofill="no" />
+        <TextView style="@style/Label" android:labelFor="@+id/max_decrypted" android:text="@string/max_decrypted" />
+        <EditText android:id="@+id/max_decrypted" style="@style/Field" android:inputType="number" android:importantForAutofill="no" />
+        <Switch android:id="@+id/start_boot" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/start_boot" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/start_boot_hint" />
+        <TextView style="@style/Label" android:text="@string/http_warning" />
+        <Button android:id="@+id/save" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/save" />
+    </LinearLayout>
+</ScrollView>
