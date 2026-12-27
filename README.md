@@ -42,9 +42,9 @@ attestation: `gh attestation verify FILE --repo OWNER/REPO`.
 | Windows | registry `Run` entry | scheduled task; asks for administrator approval; cannot save to network drives |
 | Linux (systemd) | user service | user service with lingering |
 | macOS | LaunchAgent | not available |
+| Android | | after the first unlock |
 
 macOS is not tested yet, and neither are real Android devices. Windows and Linux are tested on every push.
-| Android | | after the first unlock |
 
 After updating the Windows version, a drop box that starts at boot stays stopped until you press Start or restart.
 
@@ -134,7 +134,8 @@ Set `RSOP` to an `rsop` 0.14 binary to include the interoperability tests with i
 
 ### Releasing
 
-Pushing a tag `vX.Y.Z` that matches the version in `build.gradle` builds, tests on Windows and Linux, signs the
+Set the version in `build.gradle`, then press Actions → Build → Run workflow on `main`, or push the matching tag
+`vX.Y.Z`. This builds, tests on Windows and Linux, signs the
 APK and publishes the release. It needs these repository secrets: `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`.
 

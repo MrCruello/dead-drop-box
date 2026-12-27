@@ -4,6 +4,8 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  # "Run workflow" on main publishes the version in build.gradle and creates its tag.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -87,7 +89,7 @@ jobs:
       - run: packaging/test/unix-smoke.sh dist/deaddrop.jar login
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: [build, windows, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -128,10 +130,11 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
           NOTES: |
             - **Android 8 or newer:** `DeadDrop.apk`
             - **Windows 10 and 11, 64-bit:** `DeadDrop-Setup.exe`, or `DeadDrop-portable.zip` without installing. They have no Windows certificate, so SmartScreen warns.
             - **Linux and other systems with Java 17 or newer:** `deaddrop.jar`
 
             Tested automatically on Windows and Linux. macOS and real Android devices are not tested yet.
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Dead drop ${GITHUB_REF_NAME#v}" --verify-tag --generate-notes --notes "$NOTES"
+        run: gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "Dead drop $VERSION" --target "$GITHUB_SHA" --generate-notes --notes "$NOTES"
