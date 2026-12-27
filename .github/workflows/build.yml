@@ -59,15 +59,9 @@ jobs:
       - run: packaging/test/windows-smoke.ps1 -Setup dist/DeadDrop-Setup.exe
         shell: pwsh
 
-  unix:
+  linux:
     needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-24.04, modes: login boot }
-          - { os: macos-15-intel, modes: login }
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,12 +70,25 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: dist, path: dist }
       - run: |
-          [ "$RUNNER_OS" != Linux ] || export XDG_RUNTIME_DIR=/run/user/$(id -u)
-          packaging/test/unix-smoke.sh dist/deaddrop.jar ${{ matrix.modes }}
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          packaging/test/unix-smoke.sh dist/deaddrop.jar login boot
+
+  # Not required for a release: GitHub often has no Mac to run it on.
+  macos:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: corretto, java-version: '17' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dist, path: dist }
+      - run: packaging/test/unix-smoke.sh dist/deaddrop.jar login
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, windows, unix]
+    needs: [build, windows, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -121,4 +128,10 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Dead drop ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
+          NOTES: |
+            - **Android 8 or newer:** `DeadDrop.apk`
+            - **Windows 10 and 11, 64-bit:** `DeadDrop-Setup.exe`, or `DeadDrop-portable.zip` without installing. They have no Windows certificate, so SmartScreen warns.
+            - **Linux and other systems with Java 17 or newer:** `deaddrop.jar`
+
+            Tested automatically on Windows and Linux. macOS and real Android devices are not tested yet.
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Dead drop ${GITHUB_REF_NAME#v}" --verify-tag --generate-notes --notes "$NOTES"
