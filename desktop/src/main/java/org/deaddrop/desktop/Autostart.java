@@ -83,9 +83,9 @@ final class Autostart {
             run("systemctl", "--user", "restart", "deaddrop.service");
         }
         if (to == StartMode.BOOT) {
-            run("loginctl", "enable-linger");
+            run("loginctl", "enable-linger", System.getProperty("user.name"));
         } else if (from == StartMode.BOOT) {
-            run("loginctl", "disable-linger");
+            run("loginctl", "disable-linger", System.getProperty("user.name"));
         }
     }
 

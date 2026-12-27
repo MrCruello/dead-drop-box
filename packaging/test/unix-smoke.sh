@@ -14,5 +14,5 @@ for mode in "$@"; do
   cmp "$mode.txt" "out/$mode.txt"
 done
 drop autostart off
-! curl -s -m 3 http://127.0.0.1:18080/ -o /dev/null
+if curl -s -m 3 http://127.0.0.1:18080/ -o /dev/null; then echo 'FAILED: still running after autostart off'; exit 1; fi
 echo "ok: $*"
