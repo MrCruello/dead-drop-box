@@ -9,10 +9,13 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 
 /** Everything the user can configure. Stored as a properties file. */
 public final class Settings {
+    private static final String DEFAULT_KEY_NAME = "Dead drop box";
+
     public String title = "Dead drop";
     public String bindAddress = "127.0.0.1";
     public int port = 8080;
@@ -86,6 +89,17 @@ public final class Settings {
         }
         proxies();
         return this;
+    }
+
+    /** The name for new keys. It ends up in the public keys, so nothing private from the URL may get into it. */
+    public String keyName() {
+        if (publicUrl.isEmpty()) {
+            return DEFAULT_KEY_NAME;
+        }
+        URI uri = URI.create(publicUrl);
+        String path = uri.getRawPath() == null ? "" : uri.getRawPath().replaceAll("/+$", "");
+        return DEFAULT_KEY_NAME + " (" + uri.getScheme().toLowerCase(Locale.ROOT) + "://"
+            + uri.getHost().toLowerCase(Locale.ROOT) + (uri.getPort() < 0 ? "" : ":" + uri.getPort()) + path + ")";
     }
 
     List<IpRange> proxies() {

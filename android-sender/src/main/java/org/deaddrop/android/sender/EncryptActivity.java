@@ -74,7 +74,8 @@ public class EncryptActivity extends Activity {
 
             @Override
             public void afterTextChanged(Editable s) {
-                showKeys(Collections.emptyList(), "");
+                showKeys(Collections.emptyList());
+                show("");
                 handler.removeCallbacks(readKeys);
                 handler.postDelayed(readKeys, TYPING_PAUSE_MS);
             }
@@ -89,7 +90,7 @@ public class EncryptActivity extends Activity {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
-        showKeys(Collections.emptyList(), "");
+        showKeys(Collections.emptyList());
     }
 
     @Override
@@ -163,13 +164,17 @@ public class EncryptActivity extends Activity {
             runOnUiThread(() -> {
                 // Ignores the result for a text that has been changed since.
                 if (text.contentEquals(keyText.getText())) {
-                    showKeys(keys, message);
+                    showKeys(keys);
+                    // After a restart of this screen, the result of an encryption may already be showing.
+                    if (!message.isEmpty()) {
+                        show(message);
+                    }
                 }
             });
         });
     }
 
-    private void showKeys(List<Encryptor.Recipient> keys, String problem) {
+    private void showKeys(List<Encryptor.Recipient> keys) {
         recipients = keys;
         List<String> names = new ArrayList<>();
         int selected = 0;
@@ -188,7 +193,6 @@ public class EncryptActivity extends Activity {
         if (!keys.isEmpty()) {
             select(selected);
         }
-        show(problem);
     }
 
     private void select(int position) {

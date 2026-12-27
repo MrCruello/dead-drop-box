@@ -20,6 +20,11 @@ Each drop box creates its own keys at the first start.
 Keys 1 and 2 are post-quantum hybrids following RFC 9580 and RFC 9980. Key 3 is not post-quantum; it exists because
 GnuPG 2.4 and other older programs cannot use v6 keys. Senders should use the first key their software supports.
 
+New keys are named after the *Public URL* in Settings, for example `Dead drop box (https://drop.example.org)`, so senders
+can tell drop boxes apart. Anyone who has a public key can read that address. Without a public URL the name is just
+`Dead drop box`. Changing the URL does not change existing keys: use *Replace keys* for that, but files encrypted to the
+old keys can then no longer be received.
+
 ## Install
 
 Downloads are on the Releases page.

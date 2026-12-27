@@ -52,7 +52,7 @@ public class EncryptAppTest {
             public byte[] unprotect(byte[] stored) {
                 return stored.clone();
             }
-        }).loadOrCreate(m -> { });
+        }).loadOrCreate("Dead drop box", m -> { });
     }
 
     private static void waitFor(BooleanSupplier done) throws InterruptedException {
@@ -106,6 +106,9 @@ public class EncryptAppTest {
         result.invoke(second, 3, Activity.RESULT_OK, new Intent().setData(OUT));
         TextView message = second.findViewById(R.id.result);
         waitFor(() -> message.getText().toString().contains(keys.get(1).fingerprint));
+        // The restored key text is read again in the background, which must not wipe the result.
+        waitFor(second.findViewById(R.id.choose_encrypt)::isEnabled);
+        assertTrue(message.getText().toString().contains(keys.get(1).fingerprint));
 
         File file = File.createTempFile("message", ".pgp");
         Files.write(file.toPath(), written.toByteArray());

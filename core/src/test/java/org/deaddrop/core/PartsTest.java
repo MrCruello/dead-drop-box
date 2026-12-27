@@ -52,6 +52,23 @@ class PartsTest {
     }
 
     @Test
+    void keyNameShowsOnlyTheAddress() {
+        String[][] cases = {
+            {"", "Dead drop box"},
+            {"https://drop.example.org", "Dead drop box (https://drop.example.org)"},
+            {" HTTPS://Drop.Example.org/ ", "Dead drop box (https://drop.example.org)"},
+            {"http://example.onion:8080/a/b/", "Dead drop box (http://example.onion:8080/a/b)"},
+            {"https://[2001:db8::1]/", "Dead drop box (https://[2001:db8::1])"},
+            {"https://alice:secret@example.org/box?token=1#x", "Dead drop box (https://example.org/box)"},
+        };
+        for (String[] c : cases) {
+            Settings s = new Settings();
+            s.publicUrl = c[0];
+            assertEquals(c[1], s.validate().keyName());
+        }
+    }
+
+    @Test
     void badSettingsAreExplained() {
         for (java.util.function.Consumer<Settings> change : java.util.List.<java.util.function.Consumer<Settings>>of(
             s -> s.port = 80, s -> s.bindAddress = "localhost", s -> s.pathPrefix = "/a\"b", s -> s.pathPrefix = "/../x",
@@ -105,7 +122,7 @@ class PartsTest {
         }
         File first = new File(keys, "key-1.secret");
         Files.write(first.toPath(), new byte[] {1, 2, 3});
-        assertThrows(IOException.class, () -> new KeyVault(keys, Fixture.PLAIN).loadOrCreate(m -> { }));
+        assertThrows(IOException.class, () -> new KeyVault(keys, Fixture.PLAIN).loadOrCreate("Dead drop box", m -> { }));
         assertEquals(3, first.length());
     }
 }

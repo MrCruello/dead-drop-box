@@ -39,7 +39,7 @@ class EncryptTest {
             public byte[] unprotect(byte[] stored) {
                 return stored.clone();
             }
-        }).loadOrCreate(m -> { });
+        }).loadOrCreate("Dead drop box", m -> { });
     }
 
     private Decryptor.Result decrypt(File message, byte[] expected) throws Exception {

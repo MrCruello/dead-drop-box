@@ -15,6 +15,8 @@
     <string name="channel">Server status</string>
     <string name="replace_title">Replace all keys?</string>
     <string name="replace_text">All three keys are deleted and new ones created. Files encrypted to the old keys can no longer be received. This cannot be undone.</string>
+    <string name="replace_name">Name of the new keys, visible to everyone who gets them:\n%1$s</string>
+    <string name="replace_no_url">To include your address, cancel and save a public URL in Settings first.</string>
     <string name="replace_done">New keys are created now, or at the next start.</string>
     <string name="page_title">Page title</string>
     <string name="folder">Folder for received files</string>

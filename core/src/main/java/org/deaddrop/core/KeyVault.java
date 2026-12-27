@@ -13,8 +13,6 @@ import org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator;
 
 /** Creates, stores and loads the three keys. */
 public final class KeyVault {
-    private static final String USER_ID = "Dead drop box";
-
     private final File dir;
     private final SecretProtector protector;
 
@@ -23,8 +21,8 @@ public final class KeyVault {
         this.protector = protector;
     }
 
-    /** Loads every key, generating only those that do not exist yet. */
-    public synchronized List<DropKey> loadOrCreate(DropListener progress) throws IOException {
+    /** Loads every key, generating only those that do not exist yet. Existing keys keep their name. */
+    public synchronized List<DropKey> loadOrCreate(String name, DropListener progress) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("Cannot create " + dir);
         }
@@ -35,7 +33,7 @@ public final class KeyVault {
             try {
                 if (!file.exists()) {
                     progress.onEvent("Generating key " + kind.id + " (" + kind.title + ")...");
-                    store(file, KeyFactory.generate(kind, USER_ID));
+                    store(file, KeyFactory.generate(kind, name));
                 }
                 // Always go through the stored form, so a key that cannot be read back is noticed now.
                 keys.add(new DropKey(kind, load(file)));

@@ -92,7 +92,8 @@ final class App {
     }
 
     List<DropKey> keys() throws IOException {
-        return new KeyVault(new File(dataDir, "keys"), FILE_PERMISSIONS).loadOrCreate(System.err::println);
+        return new KeyVault(new File(dataDir, "keys"), FILE_PERMISSIONS).loadOrCreate(settings().keyName(),
+            System.err::println);
     }
 
     File logFile() {

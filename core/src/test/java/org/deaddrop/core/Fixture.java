@@ -30,7 +30,7 @@ final class Fixture implements AutoCloseable {
     static {
         try {
             KEY_DIR = Files.createTempDirectory("dropkeys");
-            KEYS = new KeyVault(KEY_DIR.toFile(), PLAIN).loadOrCreate(m -> { });
+            KEYS = new KeyVault(KEY_DIR.toFile(), PLAIN).loadOrCreate("Dead drop box", m -> { });
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
         }

@@ -99,7 +99,16 @@ public class MainActivity extends Activity {
     }
 
     private void replaceKeys() {
-        new AlertDialog.Builder(this).setTitle(R.string.replace_title).setMessage(R.string.replace_text)
+        String question;
+        try {
+            Settings settings = App.of(this).settings();
+            question = getString(R.string.replace_text) + "\n\n" + getString(R.string.replace_name, settings.keyName())
+                + (settings.publicUrl.isEmpty() ? "\n\n" + getString(R.string.replace_no_url) : "");
+        } catch (IOException e) {
+            Toast.makeText(this, getString(org.deaddrop.android.sender.R.string.failed, e.getMessage()), Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.replace_title).setMessage(question)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.replace_keys, (d, w) -> {
                 try {

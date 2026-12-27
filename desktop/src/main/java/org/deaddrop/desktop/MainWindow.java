@@ -282,9 +282,23 @@ final class MainWindow {
         }
     }
 
+    private static String replaceQuestion(Settings settings) {
+        return "All three keys are deleted and new ones created.\n"
+            + "Files encrypted to the old keys can no longer be received. This cannot be undone.\n\n"
+            + "Name of the new keys, visible to everyone who gets them:\n" + settings.keyName()
+            + (settings.publicUrl.isEmpty() ? "\n\nTo include your address, cancel and save a public URL in Settings first."
+                : "");
+    }
+
     private void replaceKeys() {
-        if (JOptionPane.showConfirmDialog(frame, "All three keys are deleted and new ones created.\n"
-            + "Files encrypted to the old keys can no longer be received. This cannot be undone.", "Replace all keys?",
+        String question;
+        try {
+            question = replaceQuestion(app.settings());
+        } catch (IOException e) {
+            error(e);
+            return;
+        }
+        if (JOptionPane.showConfirmDialog(frame, question, "Replace all keys?",
             JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
             return;
         }

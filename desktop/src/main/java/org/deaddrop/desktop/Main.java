@@ -117,9 +117,14 @@ public final class Main {
 
     private static void keys(App app, List<String> args) throws IOException {
         if (args.equals(List.of("new"))) {
+            String name = app.settings().keyName();
             Runner.requestNewKeys(app.dataDir);
+            System.err.println("Name of the new keys: " + name);
             System.err.println("The keys are replaced now, or when the server next starts.");
             return;
+        }
+        if (Runner.isNewKeysRequested(app.dataDir)) {
+            System.err.println("Do not share these keys: they are replaced when the server next starts.");
         }
         for (DropKey key : app.keys()) {
             System.err.println(key.kind.id + ". " + key.kind.algorithms + "\n   " + key.fingerprint);

@@ -121,6 +121,21 @@ public class AndroidAppTest {
     }
 
     @Test
+    public void replacingKeysShowsTheirNewName() throws Exception {
+        MainActivity activity = Robolectric.setupActivity(MainActivity.class);
+        for (String url : new String[] {"", "https://drop.example.org/box"}) {
+            Settings s = app.settings();
+            s.publicUrl = url;
+            app.save(s);
+            activity.findViewById(R.id.replace_keys).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            String question = shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).getMessage().toString();
+            assertTrue(question, question.contains(s.keyName()));
+            assertEquals(url.isEmpty(), question.contains(app.getString(R.string.replace_no_url)));
+        }
+    }
+
+    @Test
     public void encryptScreenOpens() {
         EncryptActivity activity = Robolectric.setupActivity(EncryptActivity.class);
         activity.findViewById(org.deaddrop.android.sender.R.id.load_key).performClick();

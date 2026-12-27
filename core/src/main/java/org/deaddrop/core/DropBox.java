@@ -40,7 +40,7 @@ public final class DropBox implements AutoCloseable {
             tempDir = new File(dataDir, "tmp");
             prepare(tempDir);
             eraseLeftovers();
-            keys = new KeyVault(new File(dataDir, "keys"), protector).loadOrCreate(listener);
+            keys = new KeyVault(new File(dataDir, "keys"), protector).loadOrCreate(settings.keyName(), listener);
             server = new DropServer(this);
             started = true;
         } finally {

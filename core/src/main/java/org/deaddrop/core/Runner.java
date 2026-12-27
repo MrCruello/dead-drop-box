@@ -43,6 +43,11 @@ public final class Runner {
         return new File(dataDir, "stop.request");
     }
 
+    /** True when the keys are about to be replaced. */
+    public static boolean isNewKeysRequested(File dataDir) {
+        return newKeysRequest(dataDir).exists();
+    }
+
     private static File newKeysRequest(File dataDir) {
         return new File(dataDir, "newkeys.request");
     }

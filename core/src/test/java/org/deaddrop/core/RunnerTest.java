@@ -64,14 +64,41 @@ class RunnerTest {
         await(() -> !runner.isActive());
     }
 
+    private String keyText(KeyKind kind) throws Exception {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(f.url("/keys/" + kind.id + ".asc")))
+            .build(), HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    private static String name(String armored) throws Exception {
+        return new org.bouncycastle.openpgp.PGPPublicKeyRing(new org.bouncycastle.bcpg.ArmoredInputStream(
+            new java.io.ByteArrayInputStream(armored.getBytes())),
+            new org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator()).getPublicKey().getUserIDs().next();
+    }
+
     @Test
-    void replacesKeysOnRequest() throws Exception {
+    void newKeysAreNamedAfterThePublicUrlAndOldOnesStay() throws Exception {
+        String before = keyText(KeyKind.PQ_HIGH);
         String old = Fixture.key(KeyKind.CURVE25519).fingerprint;
-        assertTrue(page().contains(old));
+        assertEquals("Dead drop box", name(before));
+        f.settings.publicUrl = "https://drop.example.org/box";
+        f.settings.save(Runner.settingsFile(f.data()));
+        await(() -> runner.isListening() && page().contains("https://drop.example.org/box/"));
+        assertEquals(before, keyText(KeyKind.PQ_HIGH));
+
         Runner.requestNewKeys(f.data());
         await(() -> f.events.contains("Replacing all keys"));
-        await(runner::isListening);
-        assertFalse(page().contains(old));
+        await(() -> runner.isListening() && !page().contains(old));
+        for (KeyKind kind : KeyKind.values()) {
+            String text = keyText(kind);
+            assertEquals("Dead drop box (https://drop.example.org/box)", name(text));
+            java.io.ByteArrayOutputStream message = new java.io.ByteArrayOutputStream();
+            Encryptor.encrypt(new java.io.ByteArrayInputStream(new byte[10]), "a", Encryptor.readKeys(text).get(0), message);
+            HttpResponse<String> answer = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create(f.url("/upload/a.pgp")))
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(message.toByteArray())).build(),
+                HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, answer.statusCode(), answer.body());
+        }
     }
 
     @Test
