@@ -154,10 +154,9 @@ final class Autostart {
             for (String part : command) {
                 line.append(line.length() == 0 ? "" : " ").append(quote(part));
             }
-            // PowerShell avoids reg.exe's own quoting rules for the embedded quotes.
-            run("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encode(
-                "$ErrorActionPreference='Stop'; Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\"
-                    + "CurrentVersion\\Run' -Name '" + NAME + "' -Value " + psQuote(line.toString())));
+            // PowerShell avoids reg.exe's own quoting rules for the embedded quotes. SetValue creates a missing key.
+            powershell("[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\"
+                + "CurrentVersion\\Run', '" + NAME + "', " + psQuote(line.toString()) + ")");
             new ProcessBuilder(command).start();
         }
         if (to == StartMode.BOOT) {
@@ -179,10 +178,16 @@ final class Autostart {
 
     /** Runs a script after one administrator prompt. */
     private static void elevated(String script) throws IOException, InterruptedException {
-        run("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encode(
-            "$ErrorActionPreference='Stop'; $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait"
-                + " -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','" + encode(script)
-                + "'; exit $p.ExitCode"));
+        powershell("$i = [System.Diagnostics.ProcessStartInfo]::new('powershell.exe',"
+            + " '-NoProfile -NonInteractive -EncodedCommand " + encode(script) + "');"
+            + " $i.UseShellExecute = $true; $i.Verb = 'runas'; $i.WindowStyle = 'Hidden';"
+            + " $p = [System.Diagnostics.Process]::Start($i); $p.WaitForExit(); exit $p.ExitCode");
+    }
+
+    /** Scripts use .NET only: cmdlet modules fail to load when the app was started from a newer PowerShell. */
+    private static void powershell(String script) throws IOException, InterruptedException {
+        run("powershell.exe", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand",
+            encode("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " + script));
     }
 
     static String encode(String script) {
@@ -215,7 +220,7 @@ final class Autostart {
             if (process.exitValue() != 0) {
                 String text = Files.readString(output.toPath(), StandardCharsets.ISO_8859_1).trim();
                 throw new IOException(command[0] + " failed (" + process.exitValue() + "): "
-                    + text.substring(0, Math.min(400, text.length())));
+                    + text.substring(0, Math.min(2000, text.length())));
             }
         } finally {
             Files.deleteIfExists(output.toPath());
