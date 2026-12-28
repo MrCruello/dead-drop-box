@@ -3,6 +3,7 @@ tasks.withType(JavaCompile).configureEach { options.release = 17; options.encodi
 dependencies {
     implementation project(':core')
     implementation project(':encrypt-desktop')
+    implementation project(':send')
     testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

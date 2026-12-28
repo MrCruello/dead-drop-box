@@ -33,14 +33,18 @@ public final class Encryptor {
     public static final class Recipient {
         public final String fingerprint;
         public final String description;
+        /** The drop box's web address, or null when its key does not contain one. */
+        public final String address;
         final PGPPublicKey primaryKey;
         final PGPPublicKey encryptionKey;
 
-        Recipient(String fingerprint, String description, PGPPublicKey primaryKey, PGPPublicKey encryptionKey) {
+        Recipient(String fingerprint, String description, PGPPublicKey primaryKey, PGPPublicKey encryptionKey,
+                  String address) {
             this.fingerprint = fingerprint;
             this.description = description;
             this.primaryKey = primaryKey;
             this.encryptionKey = encryptionKey;
+            this.address = address;
         }
 
         @Override
@@ -69,7 +73,8 @@ public final class Encryptor {
                 if (!usable.isEmpty()) {
                     PGPPublicKey key = usable.get(0).getPGPPublicKey();
                     found.add(new Recipient(Fingerprint.group(certificate.getFingerprint()),
-                        describe(key.getAlgorithm()), certificate.getPrimaryKey().getPGPPublicKey(), key));
+                        describe(key.getAlgorithm()), certificate.getPrimaryKey().getPGPPublicKey(), key,
+                        address(certificate)));
                 }
             } catch (RuntimeException e) {
                 throw new IOException("Unreadable public key: " + e.getMessage(), e);
@@ -79,6 +84,19 @@ public final class Encryptor {
             throw new IOException("No usable OpenPGP public key found");
         }
         found.sort(Comparator.comparingInt(r -> rank(r.encryptionKey.getAlgorithm())));
+        return found;
+    }
+
+    /** Only names that the key itself has signed count, and they must agree. */
+    private static String address(OpenPGPCertificate certificate) {
+        String found = null;
+        for (OpenPGPCertificate.OpenPGPUserId user : certificate.getValidUserIds(new Date())) {
+            String address = DropAddress.fromKeyName(user.getUserId());
+            if (address != null && found != null && !found.equals(address)) {
+                return null;
+            }
+            found = address == null ? found : address;
+        }
         return found;
     }
 

@@ -10,6 +10,12 @@ android {
         versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
         versionName project.version
     }
+    // The offline copy has no internet permission, so Android itself keeps it from sending. Both can be installed.
+    flavorDimensions = ['network']
+    productFlavors {
+        sending { dimension 'network' }
+        offline { dimension 'network'; applicationIdSuffix '.offline' }
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
     // The release APK is left unsigned here. Only the release workflow has the signing key.
     buildTypes { release { minifyEnabled false } }
@@ -22,6 +28,7 @@ android {
 }
 dependencies {
     implementation project(':android-sender')
+    sendingImplementation project(':send')
     testImplementation project(':core')
     testImplementation 'org.robolectric:robolectric:4.16'
     testImplementation 'junit:junit:4.13.2'

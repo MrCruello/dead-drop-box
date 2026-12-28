@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{SCRIPT_HASH}}'; style-src '{{STYLE_HASH}}'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '{{SCRIPT_HASH}}'; style-src '{{STYLE_HASH}}'; {{CONNECT}}form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Dead Drop Encrypt</title>
@@ -11,7 +11,9 @@
 <body>
 <main>
 <h1>Dead Drop Encrypt</h1>
-<p>Encrypts a file for a drop box, and signs it if needed, on this device. This page works offline and never sends anything.</p>
+<p>Encrypts a file for a drop box, and signs it if needed, on this device.
+<!--sending-->It works offline, and sends something only when you press a <em>Send</em> button.<!--/sending-->
+<!--offline-->This is the offline copy: it cannot send anything.<!--/offline--></p>
 <noscript><p class="problem">This page needs JavaScript.</p></noscript>
 
 <h2>1. Public key</h2>
@@ -40,6 +42,7 @@
 <p id="sign-owner"></p>
 <label for="passphrase">Passphrase of this key</label>
 <input id="passphrase" type="password" autocomplete="off">
+<!--sending--><button id="send-key" class="quiet" type="button" hidden></button><!--/sending-->
 <button id="sign-off" class="quiet" type="button">Do not sign</button>
 </div>
 <details id="create">
@@ -61,13 +64,32 @@
 <p><a id="save-public"></a></p>
 <p>Give this file to the owner of the drop box, who will compare this fingerprint with you:</p>
 <output id="new-fingerprint"></output>
+<!--sending--><button id="send-new-key" type="button" hidden></button><!--/sending-->
 </div>
 </details>
 
 <button id="encrypt" type="button" disabled>Encrypt</button>
 <p id="status" role="status"></p>
 <p id="problem" class="problem" role="alert"></p>
-<p id="done" hidden><a id="save"></a></p>
+<p id="done" hidden><a id="save"></a>
+<!--sending--><button id="send" type="button" hidden></button><!--/sending--></p>
+<!--sending-->
+<dialog id="delivery" aria-labelledby="delivery-title">
+<h2 id="delivery-title"></h2>
+<p id="delivery-address"></p>
+<p id="delivery-exposed">This address uses plain HTTP. Others on the way can see that you send something, read the password if there is one, and replace a public key.</p>
+<p id="delivery-status" role="status"></p>
+<progress id="delivery-progress" aria-label="Progress"></progress>
+<div id="login">
+<label for="login-username">Username</label>
+<input id="login-username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
+<label for="login-password">Password</label>
+<input id="login-password" type="password" autocomplete="off">
+</div>
+<button id="delivery-go" type="button"></button>
+<button id="delivery-close" class="quiet" type="button"></button>
+</dialog>
+<!--/sending-->
 
 <footer>
 <p>Get this page only from a source you trust: a tampered copy could reveal your files or your signing key. Its small OpenPGP code has

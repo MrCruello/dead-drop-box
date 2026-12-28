@@ -6,6 +6,7 @@ dependencies {
     api project(':sender')
     implementation "io.netty:netty-codec-http:$nettyVersion"
     implementation "io.netty:netty-handler:$nettyVersion"
+    testImplementation project(':send')
     testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

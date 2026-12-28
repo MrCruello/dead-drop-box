@@ -18,6 +18,7 @@ import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPPublicKey;
+import org.bouncycastle.openpgp.PGPPublicKeyRing;
 import org.bouncycastle.openpgp.PGPSecretKey;
 import org.bouncycastle.openpgp.PGPSecretKeyRing;
 import org.bouncycastle.openpgp.api.OpenPGPCertificate;
@@ -56,8 +57,11 @@ public final class SigningKey {
     /** False when the file is not protected by a passphrase. */
     public final boolean locked;
     private final OpenPGPKey.OpenPGPSecretKey secret;
+    private final OpenPGPKey key;
 
-    private SigningKey(String name, String fingerprint, String description, OpenPGPKey.OpenPGPSecretKey secret) {
+    private SigningKey(String name, String fingerprint, String description, OpenPGPKey.OpenPGPSecretKey secret,
+                       OpenPGPKey key) {
+        this.key = key;
         this.name = name;
         this.fingerprint = fingerprint;
         this.description = description;
@@ -135,7 +139,20 @@ public final class SigningKey {
             throw new IOException("This key cannot sign: it is expired, revoked, too weak, or not made for signing");
         }
         return new SigningKey(ownerName(key), Fingerprint.group(key.getFingerprint()), SigningKeys.name(best),
-            key.getSecretKey(best.getKeyIdentifier()));
+            key.getSecretKey(best.getKeyIdentifier()), key);
+    }
+
+    /** The part that others may have. */
+    public String publicKey() throws IOException {
+        String text = armor(key.toCertificate().getEncoded());
+        // Read again as nothing but a public key, because a mistake here would give the private key away.
+        try (InputStream in = new ArmoredInputStream(new ByteArrayInputStream(text.getBytes(StandardCharsets.US_ASCII)))) {
+            PGPPublicKeyRing ring = new PGPPublicKeyRing(in, new BcKeyFingerprintCalculator());
+            if (in.read() >= 0 || !Fingerprint.group(ring.getPublicKey().getFingerprint()).equals(fingerprint)) {
+                throw new IOException("The public key could not be separated from the private one");
+            }
+        }
+        return text;
     }
 
     private static boolean isBetter(PGPPublicKey a, PGPPublicKey b) {

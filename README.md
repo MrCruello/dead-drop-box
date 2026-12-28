@@ -88,19 +88,44 @@ HiddenServicePort 80 127.0.0.1:8080
 
 ## Sending a file
 
-Senders do not need the whole program. **Dead Drop Encrypt** only encrypts a file for a drop box, and
-signs it if needed. It has no server and
-never uses the network:
-
-The drop box page offers all four for download, and they are on the Releases page:
+Senders do not need the whole program. **Dead Drop Encrypt** only encrypts a file for a drop box, signs it if needed, and
+sends it if you want. The drop box page offers these four for download, and they are on the Releases page:
 
 - **Any modern browser:** `DeadDropEncrypt.html`. Save the page and open it; it also works offline. Files up to 2 GB.
-- **Android 8 or later:** `DeadDropEncrypt.apk`. It asks for no permissions, not even internet access.
+- **Android 8 or later:** `DeadDropEncrypt.apk`. It asks for no permission except internet access.
 - **Windows 10 or 11, 64-bit:** unpack `DeadDropEncrypt-portable.zip`. Java is included.
 - **Java 17 or later:** `java -jar deaddrop-encrypt.jar` opens a window; add `key.asc report.pdf` to encrypt directly.
 
-Paste or load the public key, compare the fingerprint with the owner, choose the file, and upload the resulting `.pgp`
-file on the drop box page.
+Paste or load the public key, compare the fingerprint with the owner, choose the file, and encrypt it. Then press *Send*, or
+upload the resulting `.pgp` file on the drop box page.
+
+### Sending from the app
+
+The *Send* buttons appear when the drop box's key contains its address, so the owner must have set a *Public URL* before
+the keys were created. An app connects only when you press *Send*, and only to the address shown on the button. It tells
+you whether the drop box accepted the file or refused it, and why. *Send my public key* sends the public part of your
+signing key, for owners who accept that.
+
+```
+java -jar deaddrop-encrypt.jar --send key.asc report.pdf
+java -jar deaddrop-encrypt.jar --send-key "Alice private signing key.asc" key.asc
+```
+
+- If the drop box asks for a login, the app asks you and never saves it. Scripts can set `DEADDROP_LOGIN=USERNAME:PASSWORD`.
+- For `.onion` addresses, start Tor, Tor Browser or Orbot on the same device. Open the browser page in Tor Browser instead.
+- An `http://` address without Tor lets others on the way read the login, and swap a public key. The app warns you.
+- The browser page can only send to drop boxes from version 1.5.0 on. The other apps also work with 1.4.0.
+- So that a saved copy of that page can read the answer, the drop box lets any web page send to `/upload` and `/key` and read
+  the answer. Such pages get no access to your files or keys, and browsers never add a stored login for them.
+
+### Copies that cannot send
+
+Each app also exists as an offline copy on the Releases page, for those who want to be sure that nothing leaves the device:
+`DeadDropEncrypt-offline.html`, `.apk`, `-portable.zip` and `deaddrop-encrypt-offline.jar`. Android gives that app no
+internet permission, browsers block every connection of that page, and the Windows and Java copies do not contain the code
+for sending. The Android app can be installed next to the other one.
+
+### Which one to trust
 
 The browser page is convenient, but has two limits. Its small OpenPGP code is new and has not been independently
 audited, while the other apps use Bouncy Castle. And as with any program, a tampered copy could reveal your files or your signing
@@ -224,8 +249,8 @@ Needs JDK 21, plus the Android SDK (`ANDROID_HOME`) for the Android apps and Nod
 ```
 (cd encrypt-web && npm ci && npm test && npm run build) # encrypt-web/build/DeadDropEncrypt.html
 ./gradlew test appJar assembleDebug                     # the jars are in desktop/build/app and encrypt-desktop/build/app
-packaging/windows/build.sh 1.4.0 encrypt                # needs mingw-w64 and zip on Linux
-packaging/windows/build.sh 1.4.0 server                 # also needs nsis
+packaging/windows/build.sh 1.5.0 encrypt                # needs mingw-w64 and zip on Linux
+packaging/windows/build.sh 1.5.0 server                 # also needs nsis
 ```
 
 A drop box built this way offers no encryption apps. To pack them in, put the four files under their release names into

@@ -10,6 +10,8 @@ export const MLKEM1024_X448 = 36;
 export const ECDH = 18;
 
 const SUBKEY = 14;
+// Exactly what a drop box writes, so no other text in a key can become an address. Same as in DropAddress.java.
+const ADDRESS = /^Dead drop box \((https?:\/\/(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\])(?::([0-9]{1,5}))?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%-]*)*)\)$/;
 
 const NAMES = new Map([
   [MLKEM1024_X448, 'ML-KEM-1024+X448'],
@@ -108,17 +110,30 @@ function current(signatures, keyCreated, now) {
   return newest;
 }
 
+/** The web address in a key's name, or null. */
+export function addressIn(name) {
+  const [, address, port = 1] = name.match(ADDRESS) ?? [];
+  if (!address || port < 1 || port > 65535) return null;
+  try {
+    return new URL(address).hostname && address.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
 function readCertificate(data, now) {
   const all = packets(data);
   if (all[0]?.tag !== PUBLIC_KEY) throw new Error('This is not an OpenPGP public key');
   const primary = readKey(all[0].body);
   const owner = []; // Valid signatures about the primary key itself.
   const subkeys = [];
+  const names = []; // With their valid signatures.
   let user = null;
   let subkey = null;
   for (const { tag, body } of all.slice(1)) {
     if (tag === USER_ID) {
       user = concat([0xb4], number(body.length, 4), body);
+      names.push({ body, bindings: [] });
       subkey = null;
     } else if (tag === SUBKEY) {
       subkey = { key: readKey(body), bindings: [] };
@@ -135,18 +150,26 @@ function readCertificate(data, now) {
       } else if (signature.type === 0x1f && !subkey && !user) {
         if (verifies(signature, primary, primary.hashed)) owner.push(signature);
       } else if (signature.type >= 0x10 && signature.type <= 0x13 && user) {
-        if (verifies(signature, primary, primary.hashed, user)) owner.push(signature);
+        if (verifies(signature, primary, primary.hashed, user)) {
+          owner.push(signature);
+          names.at(-1).bindings.push(signature);
+        }
+      } else if (signature.type === 0x30 && user) {
+        names.at(-1).revoked = true;
       }
     } else if (tag === PUBLIC_KEY) {
       throw new Error('The key is damaged');
     }
   }
   if (!current(owner, primary.created, now)) return null;
+  const addresses = new Set(names.filter((n) => !n.revoked && current(n.bindings, primary.created, now))
+    .map((n) => addressIn(new TextDecoder().decode(n.body))).filter(Boolean));
+  const address = addresses.size === 1 ? [...addresses][0] : null;
   for (const { key, bindings, revoked } of subkeys) {
     const binding = current(bindings, key.created, now);
     const flags = binding?.info.get(KEY_FLAGS)?.[0] ?? 0;
     if (!revoked && flags & 0x0c && key.version === primary.version) {
-      return { ...encryptionKey(key), description: NAMES.get(key.algorithm), fingerprint: group(primary.fingerprint),
+      return { ...encryptionKey(key), description: NAMES.get(key.algorithm), fingerprint: group(primary.fingerprint), address,
         primary: { version: primary.version, fingerprint: primary.fingerprint } };
     }
   }

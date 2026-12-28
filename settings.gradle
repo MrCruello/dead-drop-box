@@ -1,7 +1,7 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = 'deaddrop'
-include 'sender', 'core', 'encrypt-desktop', 'desktop'
+include 'sender', 'send', 'core', 'encrypt-desktop', 'desktop'
 // The Android apps are included only when an Android SDK is available, so the desktop app builds anywhere.
 def props = new Properties()
 def lp = file('local.properties')

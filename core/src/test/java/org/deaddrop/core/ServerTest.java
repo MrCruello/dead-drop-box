@@ -161,6 +161,25 @@ class ServerTest {
     }
 
     @Test
+    void otherPagesMayReadOnlyTheAnswersToUploads() throws Exception {
+        f.settings.setLogin("alice", "correct horse".toCharArray());
+        f.start();
+        String allow = "Access-Control-Allow-Origin";
+        for (String path : List.of("/upload/", "/key/", "/", "/keys/all.asc", "/uploads")) {
+            boolean upload = path.equals("/upload/") || path.equals("/key/");
+            HttpResponse<String> asked = http.send(HttpRequest.newBuilder(URI.create(f.url(path)))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(upload ? 200 : 401, asked.statusCode(), path);
+            assertEquals(upload, asked.headers().firstValue(allow).isPresent(), path);
+            assertEquals("", upload ? asked.body() : "");
+            HttpResponse<String> got = get(path);
+            assertEquals(401, got.statusCode());
+            assertEquals(upload, got.headers().firstValue(allow).isPresent(), path);
+            assertTrue(got.headers().firstValue("Access-Control-Allow-Credentials").isEmpty());
+        }
+    }
+
+    @Test
     void loginProtectsEverything() throws Exception {
         f.settings.setLogin("alice", "correct horse".toCharArray());
         f.start();

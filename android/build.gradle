@@ -23,6 +23,7 @@ android {
 dependencies {
     implementation project(':core')
     implementation project(':android-sender')
+    implementation project(':send')
     testImplementation 'org.robolectric:robolectric:4.16'
     testImplementation 'junit:junit:4.13.2'
 }

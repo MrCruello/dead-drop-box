@@ -38,8 +38,8 @@ public final class Main {
           senders approve FINGERPRINT [NAME]
                                        approve a submitted key after comparing its fingerprint with the sender
           senders reject FINGERPRINT   delete a submitted key
-          encrypt [--sign PRIVATEKEY] KEYFILE FILE [OUT]
-                                       encrypt FILE for a drop box whose public key is in KEYFILE
+          encrypt [--send] [--sign PRIVATEKEY] KEYFILE FILE [OUT]
+                                       encrypt FILE for a drop box whose public key is in KEYFILE, and send it there
 
         Settings: title bindAddress port publicUrl pathPrefix trustedProxies maxUploadMb maxDecryptedMb outputFolder
                   offerApps requireSignature (accept only files signed by an approved sender)

@@ -5,14 +5,14 @@ set -euo pipefail
 jar=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); shift
 drop() { java -jar "$jar" "$@"; }
 cd "$(mktemp -d)"
-drop config port=18080 outputFolder="$PWD/out" > /dev/null
+# The address goes into the keys, so that the sender app can send by itself.
+drop config port=18080 publicUrl=http://127.0.0.1:18080 outputFolder="$PWD/out" > /dev/null
 for mode in "$@"; do
   drop autostart "$mode"
   for i in $(seq 120); do curl -sf http://127.0.0.1:18080/keys/all.asc -o keys.asc && break; sleep 1; done
   echo "sent with $mode" > "$mode.txt"
   curl -sf http://127.0.0.1:18080/apps/deaddrop-encrypt.jar -o encrypt.jar
-  java -jar encrypt.jar keys.asc "$mode.txt"
-  curl -sf -T "$mode.txt.pgp" http://127.0.0.1:18080/upload/
+  java -jar encrypt.jar --send keys.asc "$mode.txt"
   cmp "$mode.txt" "out/$mode.txt"
 done
 # Only signed files from approved senders. The running drop box notices the change by itself.
@@ -21,7 +21,7 @@ drop config acceptKeys=true > /dev/null
 for i in $(seq 60); do curl -s http://127.0.0.1:18080/ | grep -q 'Submit public key' && break; sleep 1; done
 code=$(curl -s -o /dev/null -w '%{http_code}' -T 'Alice private signing key.asc' http://127.0.0.1:18080/key/)
 if [ "$code" != 422 ]; then echo "FAILED: private key answered with $code"; exit 1; fi
-curl -sf -T 'Alice public key.asc' http://127.0.0.1:18080/key/
+java -jar encrypt.jar --send-key 'Alice private signing key.asc' keys.asc
 if [ "$(ls out/Pending_Public_Key | wc -l)" != 1 ]; then echo 'FAILED: one key should wait'; exit 1; fi
 drop senders waiting
 drop senders approve "$(ls out/Pending_Public_Key | sed 's/.*_//; s/[.]asc$//')"
@@ -32,8 +32,8 @@ echo signed > signed.txt
 java -jar encrypt.jar keys.asc signed.txt unsigned.pgp
 code=$(curl -s -o /dev/null -w '%{http_code}' -T unsigned.pgp http://127.0.0.1:18080/upload/)
 if [ "$code" != 422 ]; then echo "FAILED: unsigned file answered with $code"; exit 1; fi
-echo 'a long passphrase' | java -jar encrypt.jar --sign 'Alice private signing key.asc' keys.asc signed.txt
-curl -sf -T signed.txt.pgp http://127.0.0.1:18080/upload/
+if java -jar encrypt.jar --send keys.asc signed.txt refused.pgp; then echo 'FAILED: a refused file was called accepted'; exit 1; fi
+echo 'a long passphrase' | java -jar encrypt.jar --send --sign 'Alice private signing key.asc' keys.asc signed.txt
 cmp signed.txt out/Alice/signed.txt
 
 drop autostart off

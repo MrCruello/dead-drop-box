@@ -66,11 +66,13 @@ public class EncryptAppTest {
     }
 
     @Test
-    public void asksForNoPermission() throws Exception {
+    public void onlyTheSendingVersionMayUseTheInternet() throws Exception {
         PackageManager packages = RuntimeEnvironment.getApplication().getPackageManager();
         PackageInfo info = packages.getPackageInfo(RuntimeEnvironment.getApplication().getPackageName(),
             PackageManager.GET_PERMISSIONS);
-        assertTrue(info.requestedPermissions == null || info.requestedPermissions.length == 0);
+        String[] asked = info.requestedPermissions == null ? new String[0] : info.requestedPermissions;
+        assertArrayEquals(info.packageName.endsWith(".offline") ? new String[0]
+            : new String[] {"android.permission.INTERNET"}, asked);
     }
 
     @Test

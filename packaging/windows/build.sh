@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Windows packages on Linux: "encrypt" makes the portable encryption app, "server" the Dead drop installer
+# Builds the Windows packages on Linux: "encrypt" makes the portable encryption apps, "server" the Dead drop installer
 # and portable zip. The server packs the encryption app, so that one comes first.
 # Needs: JDK 21 (JAVA_HOME or PATH), nsis, gcc-mingw-w64-x86-64, zip, curl. Build the jar with Gradle first.
 set -euo pipefail
@@ -17,11 +17,11 @@ zip=${WINDOWS_JDK_ZIP:-$work/windows-jdk.zip}
 [ -f "$zip" ] || curl -fsSL -o "$zip" "$JDK_URL"
 echo "$JDK_SHA256  $zip" | sha256sum -c -
 
-rm -rf "$work/jdk" "$work/runtime" "$work/DeadDrop" "$work/DeadDropEncrypt"
+rm -rf "$work/jdk" "$work/runtime" "$work/DeadDrop" "$work/DeadDropEncrypt" "$work/DeadDropEncrypt-offline"
 mkdir -p "$work/jdk"
 unzip -q "$zip" '*/jmods/*' -d "$work/jdk"
 "$jlink" --module-path "$(echo "$work"/jdk/*/jmods)" --strip-debug --no-header-files --no-man-pages --compress zip-6 \
-  --add-modules java.base,java.desktop,java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.charsets,jdk.crypto.mscapi \
+  --add-modules java.base,java.desktop,java.logging,java.management,java.naming,java.sql,java.xml,jdk.unsupported,jdk.charsets,jdk.crypto.ec,jdk.crypto.mscapi \
   --output "$work/runtime"
 
 cc=x86_64-w64-mingw32-gcc
@@ -46,6 +46,8 @@ stage() {
 case $what in
 encrypt)
   stage DeadDropEncrypt deaddrop-encrypt-cli "$root/encrypt-desktop/build/app/deaddrop-encrypt.jar" "Dead Drop Encrypt" README-encrypt.txt
+  stage DeadDropEncrypt-offline deaddrop-encrypt-offline-cli "$root/encrypt-desktop/build/app/deaddrop-encrypt-offline.jar" \
+    "Dead Drop Encrypt" README-encrypt-offline.txt
   ;;
 server)
   stage DeadDrop deaddrop-cli "$root/desktop/build/app/deaddrop.jar" "Dead drop" README.txt

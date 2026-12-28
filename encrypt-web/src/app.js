@@ -1,3 +1,4 @@
+import { open, start } from './delivery.js';
 import { encrypt } from './encrypt.js';
 import { readKeys } from './keys.js';
 import { createKey, readSigningKey } from './sign.js';
@@ -14,6 +15,33 @@ let typing;
 let saved;
 /** The locked private key, when the file is to be signed. */
 let signingKey;
+/** The encrypted file and the address in its key. */
+let sendable;
+
+/* global SENDING -- set by the build, which leaves out everything after `SENDING &&` in the offline copy. */
+const addressNow = () => keys[$('choice').value]?.address;
+
+function showSendButtons() {
+  for (const [id, address, label] of [['send', sendable?.address, 'Send to'], ['send-key', signingKey && addressNow(), 'Send my public key to'],
+    ['send-new-key', signingKey && addressNow(), 'Send my public key to']]) {
+    $(id).hidden = !address;
+    $(id).textContent = `${label} ${address}`;
+  }
+}
+
+function sendKey() {
+  try {
+    open('Send my public key', addressNow(), { body: signingKey.publicKey(), name: `${signingKey.name || 'key'} public key.asc`, fingerprint: signingKey.fingerprint });
+  } catch (e) {
+    $('sign-problem').textContent = e.message;
+  }
+}
+if (SENDING) {
+  start();
+  $('send').addEventListener('click', () => open('Send the encrypted file', sendable.address, { body: sendable.message }));
+  $('send-key').addEventListener('click', sendKey);
+  $('send-new-key').addEventListener('click', sendKey);
+}
 
 function refresh() {
   $('encrypt').disabled = busy || !keys.length || !$('file').files.length || Boolean($('sign-problem').textContent);
@@ -31,6 +59,7 @@ function showKeys(found, problem = '') {
 
 function showFingerprint() {
   $('fingerprint').textContent = keys[$('choice').value]?.fingerprint ?? '';
+  if (SENDING) showSendButtons();
 }
 
 function readKeyText() {
@@ -78,6 +107,7 @@ function clearResult() {
   if (busy) return;
   if (saved) URL.revokeObjectURL(saved);
   saved = undefined;
+  sendable = undefined;
   $('done').hidden = true;
   $('status').textContent = '';
   $('problem').textContent = '';
@@ -90,6 +120,7 @@ function showSigningKey(key, problem = '') {
   $('sign-problem').textContent = problem;
   $('passphrase').value = '';
   clearResult();
+  if (SENDING) showSendButtons();
   refresh();
 }
 
@@ -188,8 +219,10 @@ $('encrypt').addEventListener('click', async () => {
     link.href = saved;
     link.download = `${file.name}.pgp`;
     link.textContent = `Save ${file.name}.pgp`;
+    if (SENDING && key.address) sendable = { message, address: key.address };
+    if (SENDING) showSendButtons();
     $('done').hidden = false;
-    $('status').textContent = `Encrypted with ${key.description}, ${signedBy ? `signed by ${signedBy.name}` : 'not signed'}. Save the file, then upload it on the drop box page.`;
+    $('status').textContent = `Encrypted with ${key.description}, ${signedBy ? `signed by ${signedBy.name}` : 'not signed'}. ${sendable ? 'Save it, or send it now.' : 'Save the file, then upload it on the drop box page.'}`;
   } catch (e) {
     $('status').textContent = '';
     $('problem').textContent = `Not encrypted: ${e.message}`;

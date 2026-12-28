@@ -1,12 +1,26 @@
 plugins { id 'java-library' }
 tasks.withType(JavaCompile).configureEach { options.release = 17; options.encoding = 'UTF-8' }
+// Only the jar that can send contains the module for it.
+configurations { sending { transitive = false } }
 dependencies {
+    sending project(':send')
     api project(':sender')
     testImplementation project(':core')
+    testImplementation project(':send')
     testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 test { useJUnitPlatform(); testLogging { events 'failed', 'skipped'; exceptionFormat 'full' } }
 
 apply from: rootProject.file('gradle/app-jar.gradle')
-tasks.named('appJar') { archiveBaseName = 'deaddrop-encrypt'; manifest { attributes 'Main-Class': 'org.deaddrop.encrypt.Main' } }
+tasks.named('appJar') {
+    archiveBaseName = 'deaddrop-encrypt'
+    manifest { attributes 'Main-Class': 'org.deaddrop.encrypt.Main' }
+    dependsOn configurations.sending
+    from { configurations.sending.collect { zipTree(it) } }
+}
+tasks.register('offlineAppJar', Jar) {
+    archiveBaseName = 'deaddrop-encrypt-offline'
+    manifest { attributes 'Main-Class': 'org.deaddrop.encrypt.Main' }
+}
+assemble.dependsOn 'offlineAppJar'

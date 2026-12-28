@@ -66,8 +66,8 @@ final class WebPage {
         if (apps.isEmpty()) {
             return;
         }
-        html.append("<h2>2. Encrypt your file</h2><p>Use your own OpenPGP software, or one of these programs. They work")
-            .append(" offline, and can sign your file too.</p><section class=key>");
+        html.append("<h2>2. Encrypt your file</h2><p>Use your own OpenPGP software, or one of these programs. They")
+            .append(" work offline, can sign your file, and can send it here if the keys above contain this address.</p><section class=key>");
         for (SenderApps.App app : apps) {
             html.append("<p><a href=\"").append(base).append("/apps/").append(app.name).append("\">")
                 .append(app.name).append("</a> (").append(size(app.size)).append(")<br>").append(escape(app.title()))
@@ -76,7 +76,7 @@ final class WebPage {
         }
         html.append("</section><p>To be sure that nobody changed a program on its way to you, compare its SHA-256 with")
             .append(" SHA256SUMS on the <a href=\"").append(SenderApps.RELEASES)
-            .append("\">project's release page</a>, or get it there.</p>");
+            .append("\">project's release page</a>, or get it there. That page also has copies that cannot use the network at all.</p>");
     }
 
     private static String size(long bytes) {

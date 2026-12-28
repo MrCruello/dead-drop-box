@@ -31,6 +31,8 @@
             <TextView style="@style/Label" android:labelFor="@+id/passphrase" android:text="@string/passphrase" />
             <EditText android:id="@+id/passphrase" style="@style/Field" android:importantForAutofill="no"
                 android:inputType="textPassword" android:saveEnabled="false" />
+            <Button android:id="@+id/send_key" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:visibility="gone" />
             <Button android:id="@+id/sign_off" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/sign_off" />
         </LinearLayout>
@@ -40,5 +42,11 @@
             android:text="@string/choose_encrypt" />
         <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
             android:accessibilityLiveRegion="polite" android:textIsSelectable="true" />
+        <Button android:id="@+id/send_file" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:visibility="gone" />
+        <Button android:id="@+id/stop_sending" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="@string/stop_sending" android:visibility="gone" />
+        <TextView android:id="@+id/exposed" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:text="@string/exposed" android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

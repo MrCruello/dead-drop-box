@@ -56,6 +56,8 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
     private long unsent;
     private boolean wantsHtml;
     private boolean headOnly;
+    /** Whether this request is an upload, whose answer a saved copy of the encryption page may read. */
+    private boolean isUpload;
 
     DropHandler(DropServer server) {
         this.server = server;
@@ -94,6 +96,17 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         wantsHtml = accept.contains("text/html");
         headOnly = request.method().equals(HttpMethod.HEAD);
 
+        String path = path(request.uri());
+        isUpload = path != null && (isIn(path, "/upload") || isIn(path, "/key"));
+        if (isUpload && request.method().equals(HttpMethod.OPTIONS)) {
+            // Browsers ask without the login whether a page may send. This says nothing about the drop box.
+            FullHttpResponse response = response(HttpResponseStatus.OK, "text/plain; charset=utf-8", "");
+            response.headers().set(HttpHeaderNames.ACCESS_CONTROL_ALLOW_METHODS, "HEAD, PUT")
+                .set(HttpHeaderNames.ACCESS_CONTROL_ALLOW_HEADERS, "authorization, content-type")
+                .set(HttpHeaderNames.ACCESS_CONTROL_MAX_AGE, "600");
+            send(ctx, request, response);
+            return;
+        }
         LoginGuard.Outcome login = server.login.check(clientAddress(ctx, headers),
             headers.get(HttpHeaderNames.AUTHORIZATION), System.nanoTime() / 1_000_000);
         if (login == LoginGuard.Outcome.TOO_MANY) {
@@ -105,17 +118,16 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
             return;
         }
 
-        String path = path(request.uri());
         if (path == null) {
             // "/drop" without the final slash.
             redirectHome(ctx, request);
             return;
         }
-        if (path.equals("/upload") || path.startsWith("/upload/")) {
+        if (isIn(path, "/upload")) {
             beginUpload(ctx, request, path, false);
             return;
         }
-        if (path.equals("/key") || path.startsWith("/key/")) {
+        if (isIn(path, "/key")) {
             if (settings.acceptKeys) {
                 beginUpload(ctx, request, path, true);
             } else {
@@ -143,6 +155,10 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         } else {
             reply(ctx, request, HttpResponseStatus.OK, "application/pgp-keys", key);
         }
+    }
+
+    private static boolean isIn(String path, String folder) {
+        return path.equals(folder) || path.startsWith(folder + "/");
     }
 
     private String keyText(String path) {
@@ -422,6 +438,10 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, status,
             headOnly ? Unpooled.EMPTY_BUFFER : Unpooled.wrappedBuffer(bytes));
         setHeaders(response, type, bytes.length);
+        if (isUpload) {
+            // Any page may send and read the answer, but browsers never add a stored login to such requests.
+            response.headers().set(HttpHeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+        }
         return response;
     }
 

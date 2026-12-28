@@ -94,7 +94,7 @@ final class KeyFiles {
     }
 
     /** Java 22 and later can have a console even when the input comes from another program. */
-    private static boolean isTerminal(Console console) {
+    static boolean isTerminal(Console console) {
         try {
             return (boolean) Console.class.getMethod("isTerminal").invoke(console);
         } catch (ReflectiveOperationException e) {

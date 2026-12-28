@@ -32,6 +32,7 @@ import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import org.deaddrop.core.DropAddress;
 import org.deaddrop.core.Encryptor;
 import org.deaddrop.core.Signer;
 import org.deaddrop.core.SigningKey;
@@ -48,6 +49,7 @@ public final class EncryptPanel extends JPanel {
     private final JTextField signKey = new JTextField(30);
     private final JPasswordField passphrase = new JPasswordField(20);
     private final JButton newKey = new JButton("New key...");
+    private final JButton sendKey = new JButton();
     private final JButton encrypt = new JButton("Encrypt");
     private final Timer typing = new Timer(300, e -> readKeys());
     private transient List<Encryptor.Recipient> recipients = List.of();
@@ -80,6 +82,24 @@ public final class EncryptPanel extends JPanel {
         JButton chooseKey = new JButton("Choose...");
         chooseKey.addActionListener(e -> chooseInto(signKey));
         newKey.addActionListener(e -> createKey());
+        sendKey.setName("sendKey");
+        sendKey.addActionListener(e -> sendKey());
+        signKey.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                showAddress();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                showAddress();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                showAddress();
+            }
+        });
         keyText.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
@@ -96,7 +116,10 @@ public final class EncryptPanel extends JPanel {
                 keyChanged();
             }
         });
-        choice.addActionListener(e -> showFingerprint());
+        choice.addActionListener(e -> {
+            showFingerprint();
+            showAddress();
+        });
         encrypt.addActionListener(e -> encrypt());
 
         JPanel fileRow = new JPanel(new BorderLayout(6, 0));
@@ -112,6 +135,8 @@ public final class EncryptPanel extends JPanel {
         signRow.add(signButtons, BorderLayout.EAST);
         JPanel encryptRow = new JPanel(new BorderLayout());
         encryptRow.add(encrypt, BorderLayout.WEST);
+        JPanel sendKeyRow = new JPanel(new BorderLayout());
+        sendKeyRow.add(sendKey, BorderLayout.WEST);
 
         JScrollPane keyScroll = new JScrollPane(keyText);
         keyScroll.setMinimumSize(new Dimension(200, 100));
@@ -124,7 +149,8 @@ public final class EncryptPanel extends JPanel {
         row(6, "Sign with", signKey, signRow, 0);
         row(7, "", null, new JLabel("Your private signing key. Only for drop boxes that ask for signed files."), 0);
         row(8, "Passphrase", passphrase, passphrase, 0);
-        row(9, "", null, encryptRow, 0);
+        row(9, "", null, sendKeyRow, 0);
+        row(10, "", null, encryptRow, 0);
         showKeys("Paste a public key from the drop box page");
     }
 
@@ -180,7 +206,8 @@ public final class EncryptPanel extends JPanel {
             newKey.setEnabled(true);
             signKey.setText(saved.privateKey().toString());
             JTextArea text = new JTextArea("Keep this file and its passphrase to yourself. Without them you need a new key:\n"
-                + saved.privateKey() + "\n\nGive this file to the owner of the drop box, once:\n" + saved.publicKey()
+                + saved.privateKey() + "\n\nGive this file to the owner of the drop box, once"
+                + (Sending.isPossible() ? ", or use \"Send my public key\" in this window" : "") + ":\n" + saved.publicKey()
                 + "\n\nThe owner will compare this fingerprint with you:\n" + saved.fingerprint(), 11, 60);
             text.setEditable(false);
             text.setLineWrap(true);
@@ -257,11 +284,40 @@ public final class EncryptPanel extends JPanel {
         choice.setEnabled(recipients.size() > 1);
         encrypt.setEnabled(!busy && !recipients.isEmpty());
         showFingerprint();
+        showAddress();
     }
 
     private void showFingerprint() {
         int i = choice.getSelectedIndex();
         fingerprint.setText(i >= 0 && i < recipients.size() ? recipients.get(i).fingerprint : "");
+    }
+
+    private Encryptor.Recipient recipient() {
+        int i = choice.getSelectedIndex();
+        return i >= 0 && i < recipients.size() ? recipients.get(i) : null;
+    }
+
+    private void showAddress() {
+        Encryptor.Recipient recipient = recipient();
+        boolean possible = recipient != null && Sending.isPossible(recipient);
+        sendKey.setVisible(Sending.isPossible());
+        sendKey.setText(possible ? "Send my public key to " + recipient.address : "Send my public key");
+        sendKey.setEnabled(possible && !signKey.getText().isBlank());
+        sendKey.setToolTipText(possible || recipient == null ? null : "The key of this drop box contains no address");
+    }
+
+    private void sendKey() {
+        Encryptor.Recipient recipient = recipient();
+        Path file = Path.of(signKey.getText().trim());
+        background(() -> KeyFiles.read(file), key -> {
+            String text = "Only the public part of your signing key is sent. The owner will compare this fingerprint with you:\n"
+                + key.fingerprint + (DropAddress.isExposed(recipient.address) ? "\n\n" + Sending.EXPOSED : "");
+            Object[] options = {"Send to " + recipient.address, "Cancel"};
+            if (JOptionPane.showOptionDialog(this, Sending.wrapped(text), "Send your public key", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE, null, options, options[0]) == 0) {
+                Sending.publicKey(this, recipient.address, key);
+            }
+        }, e -> JOptionPane.showMessageDialog(this, e.getMessage(), "Not sent", JOptionPane.ERROR_MESSAGE));
     }
 
     private void encrypt() {
@@ -276,15 +332,23 @@ public final class EncryptPanel extends JPanel {
         String privateKey = signKey.getText().trim();
         char[] typed = passphrase.getPassword();
         busy(true);
+        boolean canSend = Sending.isPossible(recipient);
         background(() -> {
             Signer signer = privateKey.isEmpty() ? null : KeyFiles.read(Path.of(privateKey)).unlock(typed);
             FileEncryptor.encrypt(in, out, recipient, signer);
             return signer == null ? "Not signed." : "Signed by " + signer.key.name + ".";
         }, signed -> {
             busy(false);
-            JOptionPane.showMessageDialog(this, "Encrypted with " + recipient.description + ".\n" + signed
-                + "\n\nSaved as " + out
-                + "\n\nNow upload this file on the drop box page.", "File encrypted", JOptionPane.INFORMATION_MESSAGE);
+            String text = "Encrypted with " + recipient.description + ".\n" + signed + "\n\nSaved as " + out + "\n\n"
+                + (!canSend ? "Now upload this file on the drop box page."
+                    : "Now send this file, or upload it yourself on the drop box page."
+                        + (DropAddress.isExposed(recipient.address) ? "\n\n" + Sending.EXPOSED : ""));
+            Object[] options = canSend ? new Object[] {"Send to " + recipient.address, "Close"} : new Object[] {"OK"};
+            int pressed = JOptionPane.showOptionDialog(this, Sending.wrapped(text), "File encrypted",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
+            if (canSend && pressed == 0) {
+                Sending.file(this, recipient.address, out);
+            }
         }, e -> {
             busy(false);
             error(e);

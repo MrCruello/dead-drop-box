@@ -14,10 +14,10 @@ import javax.swing.UIManager;
 import org.deaddrop.core.Encryptor;
 import org.deaddrop.core.Signer;
 
-/** Encrypts files for a drop box. Has no server and never uses the network. */
+/** Encrypts files for a drop box. Has no server, and uses the network only when told to send. */
 public final class Main {
     private static final String HELP = """
-        Dead Drop Encrypt: encrypts a file for a drop box. Nothing is uploaded.
+        Dead Drop Encrypt: encrypts a file for a drop box.
 
           (nothing)              open the window
           KEYFILE FILE [OUT]     encrypt FILE to the strongest public key in KEYFILE; writes FILE.pgp unless OUT is given
@@ -25,9 +25,20 @@ public final class Main {
                                  also sign FILE, for drop boxes that only accept approved senders
           --new-key NAME [FOLDER]
                                  create your signing key; give the public key file to the owner of the drop box
+%s
 
         The passphrase of the signing key is asked for, or read from input.
-        """;
+        """.formatted(Sending.isPossible() ? """
+          --send [--sign PRIVATEKEY] KEYFILE FILE [OUT]
+                                 also send the encrypted file to the drop box whose address is in KEYFILE
+          --send-key PRIVATEKEY KEYFILE
+                                 send the public part of your signing key to that drop box
+                                 Nothing else uses the network. If the drop box asks for a login, type it, or set
+                                 DEADDROP_LOGIN=USERNAME:PASSWORD. Success means that the drop box confirmed it.
+        """ : """
+
+        This is the offline copy: it cannot send anything.
+        """);
 
     private Main() {
     }
@@ -49,6 +60,8 @@ public final class Main {
             List<String> all = Arrays.asList(args);
             if (!all.isEmpty() && all.get(0).equals("--new-key")) {
                 newKey(all.subList(1, all.size()));
+            } else if (!all.isEmpty() && all.get(0).equals("--send-key")) {
+                sendKey(all.subList(1, all.size()));
             } else {
                 encrypt(all);
             }
@@ -75,8 +88,26 @@ public final class Main {
             + "\nFingerprint, for comparing: " + key.fingerprint());
     }
 
-    /** @param arguments optionally --sign and a private key; then key file, file to encrypt and, optionally, the file to write */
-    public static void encrypt(List<String> arguments) throws IOException {
+    private static void sendKey(List<String> args) throws IOException {
+        if (args.size() != 2) {
+            throw new IllegalArgumentException("--send-key needs a private key file and the key file of a drop box");
+        }
+        Encryptor.Recipient recipient = readRecipient(args.get(1));
+        Sending.fromCommandLine(recipient, courier -> login ->
+            courier.sendPublicKey(recipient.address, KeyFiles.read(Path.of(args.get(0))), login));
+    }
+
+    private static Encryptor.Recipient readRecipient(String keyFile) throws IOException {
+        return Encryptor.readKeys(Files.readString(Path.of(keyFile))).get(0);
+    }
+
+    /**
+     * @param all optionally --send; optionally --sign and a private key; then key file, file to encrypt and,
+     *     optionally, the file to write
+     */
+    public static void encrypt(List<String> all) throws IOException {
+        boolean send = !all.isEmpty() && all.get(0).equals("--send");
+        List<String> arguments = send ? all.subList(1, all.size()) : all;
         boolean sign = !arguments.isEmpty() && arguments.get(0).equals("--sign");
         List<String> args = sign ? arguments.subList(Math.min(2, arguments.size()), arguments.size()) : arguments;
         if (args.size() < 2 || args.size() > 3) {
@@ -84,12 +115,19 @@ public final class Main {
         }
         Path file = Path.of(args.get(1));
         Path out = args.size() == 3 ? Path.of(args.get(2)) : Path.of(file + ".pgp");
-        Encryptor.Recipient recipient = Encryptor.readKeys(Files.readString(Path.of(args.get(0)))).get(0);
+        Encryptor.Recipient recipient = readRecipient(args.get(0));
+        if (send) {
+            Sending.check(recipient);
+        }
         Signer signer = sign ? KeyFiles.unlock(Path.of(arguments.get(1))) : null;
         FileEncryptor.encrypt(file, out, recipient, signer);
         System.err.println("Encrypted with " + recipient.description + ", key " + recipient.fingerprint
             + (signer == null ? "\nNot signed" : "\nSigned by " + signer.key.name + ", key " + signer.key.fingerprint)
             + "\n" + out);
+        if (send) {
+            Sending.fromCommandLine(recipient, courier -> login ->
+                courier.sendFile(recipient.address, () -> Files.newInputStream(out), Files.size(out), login, (done, total) -> { }));
+        }
     }
 
     private static void openWindow() {
@@ -99,7 +137,7 @@ public final class Main {
             } catch (ReflectiveOperationException | javax.swing.UnsupportedLookAndFeelException e) {
                 System.err.println("Using the default look: " + e.getMessage());
             }
-            JFrame frame = new JFrame("Dead Drop Encrypt");
+            JFrame frame = new JFrame(Sending.isPossible() ? "Dead Drop Encrypt" : "Dead Drop Encrypt (offline copy)");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setContentPane(new EncryptPanel());
             frame.setMinimumSize(new Dimension(700, 640));

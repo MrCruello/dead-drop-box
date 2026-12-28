@@ -35,7 +35,10 @@ class EncryptTest {
 
     @BeforeAll
     static void createKeys() throws Exception {
-        keys = new KeyVault(keyDir.toFile(), new SecretProtector() {
+        keys = new KeyVault(keyDir.toFile(), PLAIN).loadOrCreate("Dead drop box", m -> { });
+    }
+
+    private static final SecretProtector PLAIN = new SecretProtector() {
             public byte[] protect(byte[] secret) {
                 return secret.clone();
             }
@@ -43,8 +46,7 @@ class EncryptTest {
             public byte[] unprotect(byte[] stored) {
                 return stored.clone();
             }
-        }).loadOrCreate("Dead drop box", m -> { });
-    }
+    };
 
     /** Null accepts everyone. */
     private List<ApprovedSenders.Sender> senders;
@@ -123,6 +125,63 @@ class EncryptTest {
         list.approve(ApprovedSenders.read(Files.readString(shared)), "Zo\u00eb");
         senders = list.list();
         assertEquals("Zo\u00eb", decrypt(dir.resolve("a.txt.pgp").toFile(), "hello".getBytes()).sender);
+    }
+
+    /** A server that behaves like a drop box and keeps what it gets. */
+    private static com.sun.net.httpserver.HttpServer server(java.util.Map<String, byte[]> received) throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 9);
+        server.createContext("/", exchange -> {
+            byte[] body = exchange.getRequestBody().readAllBytes();
+            boolean put = exchange.getRequestMethod().equals("PUT");
+            String said = "";
+            if (put) {
+                received.put(exchange.getRequestURI().getPath(), body);
+                said = "Received: ok";
+                if (exchange.getRequestURI().getPath().startsWith("/key/")) {
+                    said += " " + ApprovedSenders.read(new String(body)).fingerprint;
+                }
+            }
+            exchange.sendResponseHeaders(put ? 200 : 405, put ? said.length() : -1);
+            exchange.getResponseBody().write(said.getBytes());
+            exchange.close();
+        });
+        server.start();
+        return server;
+    }
+
+    @Test
+    void commandSendsTheFileAndThePublicKey() throws Exception {
+        java.util.Map<String, byte[]> received = new java.util.concurrent.ConcurrentHashMap<>();
+        var server = server(received);
+        try {
+            org.deaddrop.core.Settings settings = new org.deaddrop.core.Settings();
+            settings.publicUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            Path with = Files.createDirectory(dir.resolve("with"));
+            keys = new KeyVault(with.toFile(), PLAIN).loadOrCreate(settings.validate().keyName(), m -> { });
+            String key = Files.writeString(dir.resolve("1.asc"), keys.get(0).armoredPublicKey).toString();
+            String file = Files.writeString(dir.resolve("a.txt"), "hello").toString();
+            assertEquals(0, run("12345678", "--new-key", "Bob", dir.toString()));
+            String secret = dir.resolve("Bob private signing key.asc").toString();
+            assertEquals(0, run("", "--send-key", secret, key));
+            assertEquals(Files.readString(dir.resolve("Bob public key.asc")), new String(received.get("/key/Bob public key.asc")));
+            assertEquals(0, run("12345678", "--send", "--sign", secret, key, file));
+            assertArrayEquals(Files.readAllBytes(dir.resolve("a.txt.pgp")), received.get("/upload/message.pgp"));
+            server.stop(0);
+            assertEquals(1, run("", "--send", key, file, dir.resolve("b.pgp").toString()));
+            assertTrue(Files.exists(dir.resolve("b.pgp")), "stays for uploading by hand");
+            assertEquals(2, run("", "--send-key", secret));
+        } finally {
+            server.stop(0);
+            createKeys();
+        }
+    }
+
+    @Test
+    void withoutAnAddressNothingIsEncryptedForSending() throws Exception {
+        String key = Files.writeString(dir.resolve("1.asc"), keys.get(0).armoredPublicKey).toString();
+        String file = Files.writeString(dir.resolve("a.txt"), "hello").toString();
+        assertEquals(1, run("", "--send", key, file));
+        assertFalse(Files.exists(dir.resolve("a.txt.pgp")));
     }
 
     @SuppressWarnings("unchecked")

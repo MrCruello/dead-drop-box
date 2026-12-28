@@ -1,5 +1,5 @@
-// One runnable jar with everything inside.
-tasks.register('appJar', Jar) {
+// Runnable jars with everything inside.
+tasks.withType(Jar).matching { it.name.endsWith('ppJar') }.configureEach {
     archiveVersion = ''
     destinationDirectory = layout.buildDirectory.dir('app')
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -13,4 +13,5 @@ tasks.register('appJar', Jar) {
     // Signatures of the original jars no longer match once they are merged.
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/*.EC', '**/module-info.class'
 }
+tasks.register('appJar', Jar)
 assemble.dependsOn 'appJar'

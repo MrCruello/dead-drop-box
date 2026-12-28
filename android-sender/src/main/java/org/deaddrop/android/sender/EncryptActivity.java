@@ -27,13 +27,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.deaddrop.core.Courier;
+import org.deaddrop.core.DropAddress;
 import org.deaddrop.core.Encryptor;
 import org.deaddrop.core.Files2;
 import org.deaddrop.core.SafeName;
 import org.deaddrop.core.Signer;
 import org.deaddrop.core.SigningKey;
 
-/** Encrypts one file to a drop box's public key. Needs no permission: files come from the system's file chooser. */
+/** Encrypts one file to a drop box's public key, and sends it there if asked. Files come from the system's file chooser. */
 public class EncryptActivity extends Activity {
     private static final int PICK_KEY = 1;
     private static final int PICK_FILE = 2;
@@ -47,6 +49,7 @@ public class EncryptActivity extends Activity {
     private static final String CHOSEN = "chosen";
     private static final String SIGN_KEY = "signKey";
     private static final String NEW_KEY = "newKey";
+    private static final String SENDABLE = "sendable";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -59,6 +62,10 @@ public class EncryptActivity extends Activity {
     private Uri signKey;
     /** A new key that is not completely saved yet: file name, locked private key, public key, fingerprint. */
     private String[] newKey;
+    /** The encrypted file that can be sent: document, size, address. Or null. */
+    private String[] sendable;
+    private final Runnable outbox = this::showDelivery;
+    private AlertDialog login;
     private boolean busy;
     private EditText keyText;
     private Spinner choice;
@@ -75,6 +82,7 @@ public class EncryptActivity extends Activity {
             chosen = state.getString(CHOSEN);
             source = state.getString(SOURCE) == null ? null : Uri.parse(state.getString(SOURCE));
             newKey = state.getStringArray(NEW_KEY);
+            sendable = state.getStringArray(SENDABLE);
             if (state.getString(SIGN_KEY) != null) {
                 loadSignKey(Uri.parse(state.getString(SIGN_KEY)), true);
             }
@@ -82,6 +90,9 @@ public class EncryptActivity extends Activity {
         findViewById(R.id.load_sign_key).setOnClickListener(v -> pick(PICK_SIGN_KEY));
         findViewById(R.id.sign_off).setOnClickListener(v -> showSigner(null, null));
         findViewById(R.id.new_sign_key).setOnClickListener(v -> askForNewKey());
+        findViewById(R.id.send_file).setOnClickListener(v -> sendFile());
+        findViewById(R.id.send_key).setOnClickListener(v -> sendKey());
+        findViewById(R.id.stop_sending).setOnClickListener(v -> Outbox.COURIER.stop());
         findViewById(R.id.load_key).setOnClickListener(v -> pick(PICK_KEY));
         encrypt.setOnClickListener(v -> pick(PICK_FILE));
         keyText.addTextChangedListener(new TextWatcher() {
@@ -115,18 +126,35 @@ public class EncryptActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Not earlier: restoring the key text empties the result.
+        Outbox.listen(outbox);
+    }
+
+    @Override
+    protected void onStop() {
+        Outbox.leave(outbox);
+        super.onStop();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(SOURCE, source == null ? null : source.toString());
         state.putString(CHOSEN, chosen);
         state.putString(SIGN_KEY, signKey == null ? null : signKey.toString());
         state.putStringArray(NEW_KEY, newKey);
+        state.putStringArray(SENDABLE, sendable);
     }
 
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(readKeys);
         worker.shutdown();
+        if (login != null) {
+            login.dismiss();
+        }
         super.onDestroy();
     }
 
@@ -193,6 +221,7 @@ public class EncryptActivity extends Activity {
             : key == null ? getString(R.string.sign_key_again) : getString(R.string.signing_as, key.name, key.fingerprint));
         ((TextView) findViewById(R.id.passphrase)).setText("");
         findViewById(R.id.sign_details).setVisibility(uri == null ? View.GONE : View.VISIBLE);
+        showSendButtons();
     }
 
     private void askForNewKey() {
@@ -230,6 +259,7 @@ public class EncryptActivity extends Activity {
     private void createKey(String name, char[] passphrase) {
         View button = findViewById(R.id.new_sign_key);
         button.setEnabled(false);
+        Outbox.answer = null;
         show(getString(R.string.creating_key));
         worker.execute(() -> {
             String[] created = null;
@@ -353,12 +383,14 @@ public class EncryptActivity extends Activity {
         if (!keys.isEmpty()) {
             select(selected);
         }
+        showSendButtons();
     }
 
     private void select(int position) {
         if (position < recipients.size()) {
             chosen = recipients.get(position).fingerprint;
             ((TextView) findViewById(R.id.fingerprint)).setText(chosen);
+            showSendButtons();
         }
     }
 
@@ -376,28 +408,41 @@ public class EncryptActivity extends Activity {
         Uri signWith = signKey;
         char[] passphrase = characters(findViewById(R.id.passphrase));
         busy = true;
+        sendable = null;
+        Outbox.answer = null;
+        showSendButtons();
         encrypt.setEnabled(false);
         show(getString(R.string.encrypting));
         worker.execute(() -> {
             String message;
+            String[] ready = null;
             try {
                 Encryptor.Recipient recipient = find(text, wanted);
                 Signer signer = signWith == null ? null : readSignKey(signWith).unlock(passphrase);
-                try (InputStream in = open(from); OutputStream out = getContentResolver().openOutputStream(to, "w")) {
-                    if (out == null) {
+                long[] size = {0};
+                try (InputStream in = open(from); OutputStream file = getContentResolver().openOutputStream(to, "w")) {
+                    if (file == null) {
                         throw new FileNotFoundException(to.toString());
                     }
+                    OutputStream out = counting(file, size);
                     Encryptor.encrypt(in, Documents.name(getContentResolver(), from, "file"), recipient, signer, out);
                 }
+                if (Outbox.COURIER != null && recipient.address != null) {
+                    ready = new String[] {to.toString(), Long.toString(size[0]), recipient.address};
+                }
                 message = getString(R.string.encrypted, recipient.description, recipient.fingerprint,
-                    signer == null ? getString(R.string.not_signed) : getString(R.string.signed_by, signer.key.name));
+                    signer == null ? getString(R.string.not_signed) : getString(R.string.signed_by, signer.key.name),
+                    getString(ready == null ? R.string.next_upload : R.string.next_send));
             } catch (IOException | RuntimeException e) {
                 Documents.delete(getContentResolver(), to);
                 message = getString(R.string.failed, e.getMessage());
             }
             String result = message;
+            String[] file = ready;
             runOnUiThread(() -> {
                 busy = false;
+                sendable = file;
+                showSendButtons();
                 encrypt.setEnabled(!recipients.isEmpty());
                 show(result);
             });
@@ -411,6 +456,121 @@ public class EncryptActivity extends Activity {
             }
         }
         throw new IOException(getString(R.string.choose_key_again));
+    }
+
+    // ---- Sending
+
+    private static OutputStream counting(OutputStream out, long[] size) {
+        return new java.io.FilterOutputStream(out) {
+            @Override
+            public void write(int b) throws IOException {
+                out.write(b);
+                size[0]++;
+            }
+
+            @Override
+            public void write(byte[] b, int from, int length) throws IOException {
+                out.write(b, from, length);
+                size[0] += length;
+            }
+        };
+    }
+
+    /** The address in the chosen key, or null when this app cannot send there. */
+    private String address() {
+        for (Encryptor.Recipient recipient : recipients) {
+            if (Outbox.COURIER != null && recipient.fingerprint.equals(chosen)) {
+                return recipient.address;
+            }
+        }
+        return null;
+    }
+
+    private void showSendButtons() {
+        String keyTo = signKey == null ? null : address();
+        String fileTo = busy || sendable == null ? null : sendable[2];
+        showSendButton(R.id.send_key, R.string.send_key_to, keyTo);
+        showSendButton(R.id.send_file, R.string.send_to, fileTo);
+        findViewById(R.id.exposed).setVisibility(keyTo != null && DropAddress.isExposed(keyTo)
+            || fileTo != null && DropAddress.isExposed(fileTo) ? View.VISIBLE : View.GONE);
+        findViewById(R.id.stop_sending).setVisibility(Outbox.running ? View.VISIBLE : View.GONE);
+    }
+
+    private void showSendButton(int id, int text, String address) {
+        Button button = findViewById(id);
+        button.setVisibility(address == null ? View.GONE : View.VISIBLE);
+        button.setText(getString(text, address));
+        button.setEnabled(!Outbox.running);
+    }
+
+    private void sendFile() {
+        Uri file = Uri.parse(sendable[0]);
+        long size = Long.parseLong(sendable[1]);
+        String to = sendable[2];
+        android.content.ContentResolver resolver = getApplicationContext().getContentResolver();
+        Outbox.send(to, (courier, given, progress) -> courier.sendFile(to, () -> {
+            InputStream in = resolver.openInputStream(file);
+            if (in == null) {
+                throw new FileNotFoundException(file.toString());
+            }
+            return in;
+        }, size, given, progress), null);
+    }
+
+    private void sendKey() {
+        String to = address();
+        Uri from = signKey;
+        worker.execute(() -> {
+            try {
+                SigningKey key = readSignKey(from);
+                runOnUiThread(() -> Outbox.send(to, (courier, given, progress) -> courier.sendPublicKey(to, key, given), null));
+            } catch (IOException | RuntimeException e) {
+                show(getString(R.string.failed, e.getMessage()));
+            }
+        });
+    }
+
+    /** Called on every change of the delivery, and when this screen appears. */
+    private void showDelivery() {
+        showSendButtons();
+        int keepOn = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if (Outbox.running) {
+            getWindow().addFlags(keepOn);
+            show(Outbox.percent < 0 ? getString(R.string.sending, Outbox.address)
+                : Outbox.percent < 100 ? getString(R.string.sending_percent, Outbox.address, Outbox.percent)
+                : getString(R.string.waiting_answer));
+            return;
+        }
+        getWindow().clearFlags(keepOn);
+        Courier.Answer answer = Outbox.answer;
+        if (answer == null) {
+            return;
+        }
+        show(answer.message);
+        if (answer.status == Courier.Status.LOGIN_NEEDED && login == null) {
+            askForLogin(answer.message);
+        }
+    }
+
+    private void askForLogin(String reason) {
+        View form = getLayoutInflater().inflate(R.layout.login, null);
+        String to = Outbox.address;
+        Outbox.Job job = Outbox.job;
+        ((TextView) form.findViewById(R.id.login_text)).setText(reason + "\n" + to
+            + (DropAddress.isExposed(to) ? "\n\n" + getString(R.string.exposed) : ""));
+        login = new AlertDialog.Builder(this).setTitle(R.string.login).setView(form)
+            .setNegativeButton(R.string.cancel, (dialog, which) -> cancelLogin())
+            .setPositiveButton(R.string.send, (dialog, which) -> {
+                login = null;
+                Outbox.send(to, job, new Courier.Login(((EditText) form.findViewById(R.id.login_username)).getText().toString(),
+                    characters(form.findViewById(R.id.login_password))));
+            })
+            .setOnCancelListener(dialog -> cancelLogin()).show();
+    }
+
+    private void cancelLogin() {
+        login = null;
+        Outbox.answer = null;
     }
 
     private void show(String text) {

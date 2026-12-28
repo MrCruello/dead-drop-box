@@ -23,5 +23,13 @@ summary { cursor: pointer; padding: .4rem 0; font-weight: 600 }
 #fingerprint, #new-fingerprint { display: block; font: .9rem/1.5 ui-monospace, monospace; background: var(--soft); padding: .5rem; border-radius: .4rem }
 .problem { color: var(--problem); font-weight: 600 }
 .problem:empty, #status:empty, #create-status:empty { display: none }
+[hidden] { display: none !important }
+#save, button { margin-right: .5rem }
+dialog { box-sizing: border-box; width: min(34rem, calc(100% - 2rem)); padding: 1.25rem; border: 1px solid var(--line); border-radius: .6rem }
+dialog::backdrop { background: #0008 }
+dialog h2 { margin-top: 0 }
+#delivery-address { font-weight: 600 }
+#delivery-status, #delivery-address { overflow-wrap: anywhere }
+progress { width: 100% }
 footer { margin-top: 2.5rem; border-top: 1px solid var(--line); font-size: .875rem }
 pre { overflow: auto; max-height: 20rem; background: var(--soft); padding: .6rem; font-size: .75rem; white-space: pre-wrap }

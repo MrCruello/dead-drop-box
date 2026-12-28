@@ -1,0 +1,6 @@
+plugins { id 'java-library' }
+// Sends files and public keys to a drop box. The offline copies of the encryption apps are built without this module.
+// Java 8 language and API level: everything here must also run on Android 8.0.
+tasks.named('compileJava') { options.release = 8; options.compilerArgs += ['-Xlint:-options'] }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+dependencies { api project(':sender') }

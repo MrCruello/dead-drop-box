@@ -1,5 +1,6 @@
 # Installs the real setup program and checks it on a real Windows: at login, at boot, upload, uninstall.
-param([Parameter(Mandatory)] [string] $Setup, [Parameter(Mandatory)] [string] $EncryptZip)
+param([Parameter(Mandatory)] [string] $Setup, [Parameter(Mandatory)] [string] $EncryptZip,
+    [Parameter(Mandatory)] [string] $OfflineZip)
 $ErrorActionPreference = 'Stop'
 $app = "$env:LOCALAPPDATA\Programs\DeadDrop"
 $data = "$env:LOCALAPPDATA\DeadDrop"
@@ -27,7 +28,8 @@ function Upload($name) {
 
 $p = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
 Check ($p.ExitCode -eq 0) 'installed'
-Invoke-DeadDrop config port=18080
+# The address goes into the keys, so that the sender app can send by itself.
+Invoke-DeadDrop config port=18080 "publicUrl=$url"
 
 Invoke-DeadDrop autostart login
 WaitForServer
@@ -41,9 +43,8 @@ Expand-Archive downloaded.zip -DestinationPath sender
 $sender = Resolve-Path sender\DeadDropEncrypt
 $name = "sender t`u{e9}st.txt"
 Set-Content -Path $name -Value 'from the sender'
-& "$sender\deaddrop-encrypt-cli.exe" keys.asc $name
-Check ($LASTEXITCODE -eq 0) 'sender app encrypts'
-Check ((curl.exe -s -o NUL -w '%{http_code}' -T "$name.pgp" "$url/upload/") -eq '200') 'sender app upload accepted'
+& "$sender\deaddrop-encrypt-cli.exe" --send keys.asc $name
+Check ($LASTEXITCODE -eq 0) 'sender app encrypts and sends'
 Check ((Get-Content "$out\$name") -eq 'from the sender') 'sender app file decrypted'
 
 # Only signed files from approved senders. The running drop box notices the change by itself.
@@ -52,7 +53,8 @@ Check ($LASTEXITCODE -eq 0) 'signing key created'
 Invoke-DeadDrop config acceptKeys=true
 foreach ($i in 1..60) { if ((curl.exe -s "$url/") -match 'Submit public key') { break }; Start-Sleep 1 }
 Check ((curl.exe -s -o NUL -w '%{http_code}' -T 'Alice private signing key.asc' "$url/key/") -eq '422') 'private key rejected'
-Check ((curl.exe -s -o NUL -w '%{http_code}' -T 'Alice public key.asc' "$url/key/") -eq '200') 'public key accepted'
+& "$sender\deaddrop-encrypt-cli.exe" --send-key 'Alice private signing key.asc' keys.asc
+Check ($LASTEXITCODE -eq 0) 'sender app sends its public key'
 $waiting = @(Get-ChildItem "$out\Pending_Public_Key")
 Check ($waiting.Count -eq 1 -and $waiting[0].Name -match '^Alice public key_([0-9A-F]{64})\.asc$') 'public key waits'
 Invoke-DeadDrop senders approve $Matches[1]
@@ -61,12 +63,21 @@ Invoke-DeadDrop config requireSignature=true
 foreach ($i in 1..60) { if ((curl.exe -s "$url/") -match 'approved senders') { break }; Start-Sleep 1 }
 Check ((curl.exe -s -o NUL -w '%{http_code}' -T "$name.pgp" "$url/upload/") -eq '422') 'unsigned file rejected'
 Set-Content -Path signed.txt -Value 'signed'
-'a long passphrase' | & "$sender\deaddrop-encrypt-cli.exe" --sign 'Alice private signing key.asc' keys.asc signed.txt
-Check ($LASTEXITCODE -eq 0) 'sender app signs'
-Check ((curl.exe -s -o NUL -w '%{http_code}' -T signed.txt.pgp "$url/upload/") -eq '200') 'signed file accepted'
+'a long passphrase' | & "$sender\deaddrop-encrypt-cli.exe" --send --sign 'Alice private signing key.asc' keys.asc signed.txt
+Check ($LASTEXITCODE -eq 0) 'sender app signs and sends'
 Check ((Get-Content "$out\Alice\signed.txt") -eq 'signed') 'saved in the folder of the sender'
 Invoke-DeadDrop config requireSignature=false
 foreach ($i in 1..60) { if (-not ((curl.exe -s "$url/") -match 'approved senders')) { break }; Start-Sleep 1 }
+
+# HTTPS with the bundled Java. This key contains the address of a web server that is no drop box and answers 404 or similar.
+$answer = & "$sender\deaddrop-encrypt-cli.exe" --send "$PSScriptRoot\https-key.asc" signed.txt https.pgp 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 1 -and $answer -match 'no drop box at this address|refused with code|another address|does not come from') "HTTPS works: $answer"
+
+Expand-Archive $OfflineZip -DestinationPath offline
+& offline\DeadDropEncrypt-offline\deaddrop-encrypt-offline-cli.exe keys.asc signed.txt offline.pgp
+Check ($LASTEXITCODE -eq 0) 'offline copy encrypts'
+$answer = & offline\DeadDropEncrypt-offline\deaddrop-encrypt-offline-cli.exe --send keys.asc signed.txt never.pgp 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 1 -and $answer -match 'offline copy' -and -not (Test-Path never.pgp)) 'offline copy cannot send'
 
 Start-Process "$sender\DeadDropEncrypt.exe"
 Start-Sleep 6

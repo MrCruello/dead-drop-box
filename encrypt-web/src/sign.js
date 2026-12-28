@@ -153,5 +153,13 @@ export function readSigningKey(armored) {
         [created(now()), issuer(key), subpacket(35, [recipient.version], recipient.fingerprint)]),
     };
   }
-  return { name: new TextDecoder().decode(user), fingerprint: group(key.fingerprint), unlock };
+  /** The part that others may have. Built only from what is known to be public. */
+  function publicKey() {
+    const rest = all.slice(1);
+    if (rest.some(({ tag }) => tag !== SIGNATURE && tag !== USER_ID)) {
+      throw new Error('The public key could not be separated from the private one');
+    }
+    return armor('PUBLIC KEY', concat(packet(PUBLIC_KEY, body), ...rest.map(({ tag, body: b }) => packet(tag, b))));
+  }
+  return { name: new TextDecoder().decode(user), fingerprint: group(key.fingerprint), unlock, publicKey };
 }

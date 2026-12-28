@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- No permissions at all: this app cannot use the network. -->
+    <!-- No permissions here. Only the sending version adds one, for the internet. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
