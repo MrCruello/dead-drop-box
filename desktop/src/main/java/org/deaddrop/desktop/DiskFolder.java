@@ -2,10 +2,15 @@ package org.deaddrop.desktop;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.deaddrop.core.OutputFolder;
 import org.deaddrop.core.SafeName;
 
@@ -18,6 +23,37 @@ final class DiskFolder implements OutputFolder {
         if (!Files.isWritable(folder)) {
             throw new IOException("Cannot write to " + folder);
         }
+    }
+
+    @Override
+    public List<String> list(String subfolder) throws IOException {
+        Path folder = this.folder.resolve(subfolder);
+        if (!Files.isDirectory(folder)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            // Hidden files are ours, still being written.
+            return files.filter(Files::isRegularFile).map(file -> file.getFileName().toString())
+                .filter(name -> !name.startsWith(".")).collect(Collectors.toList());
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    @Override
+    public byte[] read(String subfolder, String name, int limit) throws IOException {
+        try (InputStream in = Files.newInputStream(folder.resolve(subfolder).resolve(name))) {
+            byte[] content = in.readNBytes(limit + 1);
+            if (content.length > limit) {
+                throw new IOException("This file is too large");
+            }
+            return content;
+        }
+    }
+
+    @Override
+    public void delete(String subfolder, String name) throws IOException {
+        Files.deleteIfExists(folder.resolve(subfolder).resolve(name));
     }
 
     @Override

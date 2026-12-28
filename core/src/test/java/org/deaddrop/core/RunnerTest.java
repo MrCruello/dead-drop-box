@@ -20,7 +20,7 @@ class RunnerTest {
     void create() throws Exception {
         f = new Fixture();
         f.settings.save(Runner.settingsFile(f.data()));
-        runner = new Runner(f.data(), Fixture.PLAIN, s -> (file, sender, name) -> name, f.events::add);
+        runner = new Runner(f.data(), Fixture.PLAIN, s -> Fixture.folder(f.output), f.events::add);
         runner.start();
         await(runner::isListening);
     }
@@ -92,7 +92,7 @@ class RunnerTest {
             String text = keyText(kind);
             assertEquals("Dead drop box (https://drop.example.org/box)", name(text));
             java.io.ByteArrayOutputStream message = new java.io.ByteArrayOutputStream();
-            Encryptor.encrypt(new java.io.ByteArrayInputStream(new byte[10]), "a", Encryptor.readKeys(text).get(0), message);
+            Encryptor.encrypt(new java.io.ByteArrayInputStream(new byte[10]), "a" + kind, Encryptor.readKeys(text).get(0), message);
             HttpResponse<String> answer = HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI.create(f.url("/upload/a.pgp")))
                     .PUT(HttpRequest.BodyPublishers.ofByteArray(message.toByteArray())).build(),

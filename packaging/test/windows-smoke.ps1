@@ -49,7 +49,14 @@ Check ((Get-Content "$out\$name") -eq 'from the sender') 'sender app file decryp
 # Only signed files from approved senders. The running drop box notices the change by itself.
 'a long passphrase' | & "$sender\deaddrop-encrypt-cli.exe" --new-key Alice
 Check ($LASTEXITCODE -eq 0) 'signing key created'
-Invoke-DeadDrop senders add 'Alice public key.asc'
+Invoke-DeadDrop config acceptKeys=true
+foreach ($i in 1..60) { if ((curl.exe -s "$url/") -match 'Submit public key') { break }; Start-Sleep 1 }
+Check ((curl.exe -s -o NUL -w '%{http_code}' -T 'Alice private signing key.asc' "$url/key/") -eq '422') 'private key rejected'
+Check ((curl.exe -s -o NUL -w '%{http_code}' -T 'Alice public key.asc' "$url/key/") -eq '200') 'public key accepted'
+$waiting = @(Get-ChildItem "$out\Pending_Public_Key")
+Check ($waiting.Count -eq 1 -and $waiting[0].Name -match '^Alice public key_([0-9A-F]{64})\.asc$') 'public key waits'
+Invoke-DeadDrop senders approve $Matches[1]
+Check (@(Get-ChildItem "$out\Pending_Public_Key").Count -eq 0) 'approved key no longer waits'
 Invoke-DeadDrop config requireSignature=true
 foreach ($i in 1..60) { if ((curl.exe -s "$url/") -match 'approved senders') { break }; Start-Sleep 1 }
 Check ((curl.exe -s -o NUL -w '%{http_code}' -T "$name.pgp" "$url/upload/") -eq '422') 'unsigned file rejected'

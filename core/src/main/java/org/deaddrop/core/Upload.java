@@ -23,16 +23,25 @@ abstract class Upload implements AutoCloseable {
         private static final long serialVersionUID = 1L;
     }
 
+    /** Takes the complete upload. */
+    interface Receiver {
+        void receive(File file, String name) throws RejectedException, IOException;
+    }
+
     final DropBox box;
+    final Receiver receiver;
     private final MessageInspector inspector;
     private final long limit;
     private boolean accepted;
     private long total;
     private long nextSpaceCheck;
 
-    private Upload(DropBox box, MessageInspector inspector, long limit) {
+    /** @param inspector looks at the first bytes, or null when only the whole upload can be judged */
+    private Upload(DropBox box, MessageInspector inspector, long limit, Receiver receiver) {
         this.box = box;
+        this.receiver = receiver;
         this.inspector = inspector;
+        this.accepted = inspector == null;
         this.limit = limit;
     }
 
@@ -42,12 +51,13 @@ abstract class Upload implements AutoCloseable {
                 .startsWith("multipart/form-data");
     }
 
-    static Upload raw(String name, DropBox box, MessageInspector inspector, long limit) throws IOException {
-        return new Raw(name, box, inspector, limit);
+    static Upload raw(String name, DropBox box, MessageInspector inspector, long limit, Receiver receiver)
+        throws IOException {
+        return new Raw(name, box, inspector, limit, receiver);
     }
 
-    static Upload form(HttpRequest request, DropBox box, MessageInspector inspector, long limit) {
-        return new Form(request, box, inspector, limit);
+    static Upload form(HttpRequest request, DropBox box, MessageInspector inspector, long limit, Receiver receiver) {
+        return new Form(request, box, inspector, limit, receiver);
     }
 
     abstract void add(HttpContent content) throws RejectedException, IOException;
@@ -93,8 +103,8 @@ abstract class Upload implements AutoCloseable {
         private final OutputStream out;
         private final java.io.ByteArrayOutputStream prefix = new java.io.ByteArrayOutputStream();
 
-        Raw(String name, DropBox box, MessageInspector inspector, long limit) throws IOException {
-            super(box, inspector, limit);
+        Raw(String name, DropBox box, MessageInspector inspector, long limit, Receiver receiver) throws IOException {
+            super(box, inspector, limit, receiver);
             this.name = name;
             this.file = File.createTempFile("upload", ".tmp", box.tempDir());
             this.out = new BufferedOutputStream(new FileOutputStream(file));
@@ -115,7 +125,7 @@ abstract class Upload implements AutoCloseable {
         @Override
         void finish() throws RejectedException, IOException {
             out.close();
-            box.receive(file, name);
+            receiver.receive(file, name);
         }
 
         @Override
@@ -139,8 +149,8 @@ abstract class Upload implements AutoCloseable {
         private final HttpRequest request;
         private FileUpload file;
 
-        Form(HttpRequest request, DropBox box, MessageInspector inspector, long limit) {
-            super(box, inspector, limit);
+        Form(HttpRequest request, DropBox box, MessageInspector inspector, long limit, Receiver receiver) {
+            super(box, inspector, limit, receiver);
             this.request = request;
             factory = new DefaultHttpDataFactory(true);
             factory.setBaseDir(box.tempDir().getPath());
@@ -181,7 +191,7 @@ abstract class Upload implements AutoCloseable {
             if (file == null) {
                 throw new RejectedException("no file in the form");
             }
-            box.receive(file.getFile(), file.getFilename());
+            receiver.receive(file.getFile(), file.getFilename());
         }
 
         @Override

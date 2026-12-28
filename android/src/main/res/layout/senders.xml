@@ -9,6 +9,10 @@
             android:layout_marginVertical="8dp" />
         <LinearLayout android:id="@+id/senders_list" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" />
+        <TextView style="@style/Label" android:text="@string/waiting" android:textSize="18sp" android:accessibilityHeading="true" />
+        <TextView android:id="@+id/waiting_state" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <LinearLayout android:id="@+id/waiting_list" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" />
         <TextView style="@style/Label" android:text="@string/add_sender" android:textSize="18sp" android:accessibilityHeading="true" />
         <TextView style="@style/Label" android:labelFor="@+id/sender_key" android:text="@string/sender_key" />
         <EditText android:id="@+id/sender_key" style="@style/Field" android:gravity="top" android:importantForAutofill="no"

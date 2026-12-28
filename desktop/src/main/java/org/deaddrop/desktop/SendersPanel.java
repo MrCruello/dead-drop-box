@@ -1,8 +1,10 @@
 package org.deaddrop.desktop;
 
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,8 +21,10 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableModel;
 import org.deaddrop.core.ApprovedSenders;
+import org.deaddrop.core.PendingKeys;
 
 /** The list of people whose signed files are accepted. */
 final class SendersPanel extends JPanel {
@@ -42,6 +46,20 @@ final class SendersPanel extends JPanel {
     private final JButton rename = new JButton("Rename...");
     private final JButton remove = new JButton("Remove...");
     private transient List<ApprovedSenders.Sender> senders = List.of();
+    private final DefaultTableModel waitingRows = new DefaultTableModel(
+        new Object[] {"Submitted file", "Calls itself", "Signature"}, 0) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable waitingTable = new JTable(waitingRows);
+    private final JLabel waitingState = new JLabel();
+    private final JButton approve = new JButton("Approve...");
+    private final JButton delete = new JButton("Delete...");
+    private transient List<PendingKeys.Waiting> waiting = List.of();
 
     SendersPanel(App app) {
         super(new BorderLayout(8, 8));
@@ -54,12 +72,12 @@ final class SendersPanel extends JPanel {
         state.setFont(new JLabel().getFont());
         add(state, BorderLayout.NORTH);
         table.setName("senders");
+        table.setPreferredScrollableViewportSize(new Dimension(600, 120));
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getColumnModel().getColumn(0).setPreferredWidth(140);
         table.getColumnModel().getColumn(1).setPreferredWidth(220);
         table.getColumnModel().getColumn(2).setPreferredWidth(360);
         table.getSelectionModel().addListSelectionListener(e -> updateButtons());
-        add(new JScrollPane(table), BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         JButton add = new JButton("Add...");
         add.addActionListener(e -> add());
@@ -74,7 +92,13 @@ final class SendersPanel extends JPanel {
         JPanel below = new JPanel(new BorderLayout(6, 8));
         below.add(fingerprint, BorderLayout.NORTH);
         below.add(buttons, BorderLayout.CENTER);
-        add(below, BorderLayout.SOUTH);
+        JPanel approved = new JPanel(new BorderLayout(6, 8));
+        approved.add(new JScrollPane(table), BorderLayout.CENTER);
+        approved.add(below, BorderLayout.SOUTH);
+        JPanel both = new JPanel(new GridLayout(2, 1, 0, 14));
+        both.add(approved);
+        both.add(waitingPart());
+        add(both, BorderLayout.CENTER);
         // Settings and the command line can change what is shown here.
         addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override
@@ -82,6 +106,91 @@ final class SendersPanel extends JPanel {
                 refresh();
             }
         });
+        refresh();
+    }
+
+    private JPanel waitingPart() {
+        waitingTable.setName("waiting");
+        waitingTable.setPreferredScrollableViewportSize(new Dimension(600, 120));
+        waitingTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        waitingTable.getSelectionModel().addListSelectionListener(e -> updateButtons());
+        approve.addActionListener(e -> approveWaiting());
+        delete.addActionListener(e -> deleteWaiting());
+        JButton reload = new JButton("Refresh");
+        reload.addActionListener(e -> refresh());
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        buttons.add(approve);
+        buttons.add(delete);
+        buttons.add(reload);
+        JPanel part = new JPanel(new BorderLayout(6, 8));
+        part.add(waitingState, BorderLayout.NORTH);
+        part.add(new JScrollPane(waitingTable), BorderLayout.CENTER);
+        part.add(buttons, BorderLayout.SOUTH);
+        return part;
+    }
+
+    /** In the background, because it reads every submitted file. */
+    private void loadWaiting() {
+        new SwingWorker<List<PendingKeys.Waiting>, Void>() {
+            @Override
+            protected List<PendingKeys.Waiting> doInBackground() throws IOException {
+                return app.waiting();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    waiting = get();
+                    waitingState.setText("Submitted by visitors, waiting for approval: " + waiting.size()
+                        + (app.settings().acceptKeys ? "" : " (new ones are not accepted, see Settings)"));
+                } catch (Exception e) {
+                    waiting = List.of();
+                    waitingState.setText(String.valueOf((e.getCause() == null ? e : e.getCause()).getMessage()));
+                }
+                waitingRows.setRowCount(0);
+                for (PendingKeys.Waiting one : waiting) {
+                    waitingRows.addRow(one.key == null ? new Object[] {one.fileName, "", one.problem}
+                        : new Object[] {one.fileName, one.key.name, one.key.description()
+                            + (approvedName(one.key) == null ? "" : ", already approved as " + approvedName(one.key))});
+                }
+                updateButtons();
+            }
+        }.execute();
+    }
+
+    private String approvedName(ApprovedSenders.Sender key) {
+        for (ApprovedSenders.Sender sender : senders) {
+            if (sender.fingerprint.equals(key.fingerprint)) {
+                return sender.name;
+            }
+        }
+        return null;
+    }
+
+    private void approveWaiting() {
+        ApprovedSenders.Sender key = waiting.get(waitingTable.getSelectedRow()).key;
+        String known = approvedName(key);
+        if (approve(key, known == null ? key.name : known, "Approve this sender?")) {
+            try {
+                app.pending().delete(key.fingerprint);
+            } catch (IOException e) {
+                error(e);
+            }
+            refresh();
+        }
+    }
+
+    private void deleteWaiting() {
+        PendingKeys.Waiting one = waiting.get(waitingTable.getSelectedRow());
+        if (JOptionPane.showConfirmDialog(this, "Delete this submitted key without approving it?\n\n" + one.fileName,
+            "Delete this key?", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
+            return;
+        }
+        try {
+            app.pending().delete(one);
+        } catch (IOException e) {
+            error(e);
+        }
         refresh();
     }
 
@@ -102,9 +211,13 @@ final class SendersPanel extends JPanel {
             rows.addRow(new Object[] {sender.name, sender.description(), sender.fingerprint});
         }
         updateButtons();
+        loadWaiting();
     }
 
     private void updateButtons() {
+        int row = waitingTable.getSelectedRow();
+        delete.setEnabled(row >= 0 && row < waiting.size());
+        approve.setEnabled(delete.isEnabled() && waiting.get(row).key != null);
         rename.setEnabled(table.getSelectedRow() >= 0);
         remove.setEnabled(table.getSelectedRow() >= 0);
         fingerprint.setText(table.getSelectedRow() < 0 ? "Select a sender to see the whole fingerprint"
@@ -149,8 +262,12 @@ final class SendersPanel extends JPanel {
         }
     }
 
-    /** Asks for the name until it can be used. */
-    private void approve(ApprovedSenders.Sender key, String suggested, String title) {
+    /**
+     * Asks for the name until it can be used.
+     *
+     * @return false when the user cancelled
+     */
+    private boolean approve(ApprovedSenders.Sender key, String suggested, String title) {
         JTextField name = new JTextField(suggested, 30);
         JTextArea fingerprint = new JTextArea(key.fingerprint, 2, 42);
         fingerprint.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
@@ -164,11 +281,12 @@ final class SendersPanel extends JPanel {
             try {
                 app.senders().approve(key, name.getText());
                 refresh();
-                return;
+                return true;
             } catch (IOException e) {
                 error(e);
             }
         }
+        return false;
     }
 
     private void rename() {

@@ -12,6 +12,7 @@ import java.util.Locale;
 import org.deaddrop.core.ApprovedSenders;
 import org.deaddrop.core.DropBox;
 import org.deaddrop.core.DropKey;
+import org.deaddrop.core.PendingKeys;
 import org.deaddrop.core.Runner;
 import org.deaddrop.core.Settings;
 import org.deaddrop.core.StartMode;
@@ -33,11 +34,16 @@ public final class Main {
           senders                      list the approved senders
           senders add KEYFILE [NAME]   approve the owner of a public key; NAME is also the name of their folder
           senders remove FINGERPRINT   remove an approved sender
+          senders waiting              list the public keys that visitors submitted
+          senders approve FINGERPRINT [NAME]
+                                       approve a submitted key after comparing its fingerprint with the sender
+          senders reject FINGERPRINT   delete a submitted key
           encrypt [--sign PRIVATEKEY] KEYFILE FILE [OUT]
                                        encrypt FILE for a drop box whose public key is in KEYFILE
 
         Settings: title bindAddress port publicUrl pathPrefix trustedProxies maxUploadMb maxDecryptedMb outputFolder
                   offerApps requireSignature (accept only files signed by an approved sender)
+                  acceptKeys (let visitors submit their public key for approval)
         """;
 
     private Main() {
@@ -154,6 +160,7 @@ public final class Main {
                 case "pathPrefix" -> s.pathPrefix = value;
                 case "trustedProxies" -> s.trustedProxies = value;
                 case "offerApps" -> s.offerApps = isTrue(name, value);
+                case "acceptKeys" -> s.acceptKeys = isTrue(name, value);
                 case "requireSignature" -> {
                     if (isTrue(name, value) && !s.requireSignature) {
                         app.senders().checkNotEmpty();
@@ -170,9 +177,9 @@ public final class Main {
             app.save(s);
         }
         System.out.printf("title=%s%nbindAddress=%s%nport=%d%npublicUrl=%s%npathPrefix=%s%ntrustedProxies=%s%n"
-                + "offerApps=%s%nrequireSignature=%s%nmaxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
+                + "offerApps=%s%nrequireSignature=%s%nacceptKeys=%s%nmaxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
             s.title, s.bindAddress, s.port, s.publicUrl, s.pathPrefix, s.trustedProxies, s.offerApps,
-            s.requireSignature, s.maxUploadMb,
+            s.requireSignature, s.acceptKeys, s.maxUploadMb,
             s.maxDecryptedMb, App.outputFolder(s), s.isRestricted() ? "login as " + s.username : "unrestricted",
             s.startMode.name().toLowerCase(Locale.ROOT));
     }
@@ -195,14 +202,27 @@ public final class Main {
             if (!Files.isRegularFile(file) || Files.size(file) > ApprovedSenders.MAX_KEY_BYTES) {
                 throw new IOException("Not a public key file: " + file);
             }
-            ApprovedSenders.Sender key = ApprovedSenders.read(
-                new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+            ApprovedSenders.Sender key = ApprovedSenders.read(Files.readAllBytes(file));
             show(senders.approve(key, args.size() == 3 ? args.get(2) : key.name));
             System.err.println("Approved. Compare this fingerprint with the sender through another channel.");
         } else if (args.get(0).equals("remove") && args.size() == 2) {
             if (!senders.remove(args.get(1))) {
                 throw new IOException("There is no sender with this fingerprint");
             }
+        } else if (args.get(0).equals("waiting") && args.size() == 1) {
+            for (PendingKeys.Waiting waiting : app.waiting()) {
+                System.out.println(waiting.fileName);
+                System.out.println(waiting.key == null ? "   " + waiting.problem : "   calls itself " + waiting.key.name
+                    + "\n   " + waiting.key.description() + "\n   " + waiting.key.fingerprint);
+            }
+            return;
+        } else if (args.get(0).equals("approve") && (args.size() == 2 || args.size() == 3)) {
+            ApprovedSenders.Sender key = submitted(app, args.get(1));
+            show(senders.approve(key, args.size() == 3 ? args.get(2) : key.name));
+            app.pending().delete(key.fingerprint);
+        } else if (args.get(0).equals("reject") && args.size() == 2) {
+            app.pending().delete(submitted(app, args.get(1)).fingerprint);
+            return;
         } else {
             throw new IllegalArgumentException("Unknown use of senders");
         }
@@ -213,6 +233,15 @@ public final class Main {
         } else if (!args.isEmpty()) {
             System.err.println("Files are still accepted from everyone. To change that: config requireSignature=true");
         }
+    }
+
+    private static ApprovedSenders.Sender submitted(App app, String fingerprint) throws IOException {
+        for (PendingKeys.Waiting waiting : app.waiting()) {
+            if (waiting.key != null && waiting.key.hasFingerprint(fingerprint)) {
+                return waiting.key;
+            }
+        }
+        throw new IOException("No submitted key has this fingerprint");
     }
 
     private static void show(ApprovedSenders.Sender sender) {

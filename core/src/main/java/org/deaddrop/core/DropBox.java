@@ -18,6 +18,7 @@ public final class DropBox implements AutoCloseable {
 
     private final Settings settings;
     private final OutputFolder output;
+    private final PendingKeys pending;
     private final DropListener listener;
     private final File tempDir;
     private final ApprovedSenders senders;
@@ -29,6 +30,7 @@ public final class DropBox implements AutoCloseable {
                     DropListener listener) throws IOException {
         this.settings = settings.validate();
         this.output = output;
+        pending = new PendingKeys(output);
         this.listener = listener;
         prepare(dataDir);
         senders = new ApprovedSenders(dataDir);
@@ -117,6 +119,22 @@ public final class DropBox implements AutoCloseable {
         return tempDir.getUsableSpace() - MIN_FREE_BYTES > bytes;
     }
 
+    /**
+     * Keeps a visitor's public key for the owner to approve. Always deletes the upload.
+     *
+     * @return the fingerprint
+     */
+    String receiveKey(File upload, String uploadName) throws IOException {
+        try {
+            ApprovedSenders.Sender key = ApprovedSenders.read(Files.readAllBytes(upload.toPath()));
+            String name = pending.add(key, uploadName, tempDir);
+            listener.onEvent("Received a public key from a visitor: " + name + ", waiting for approval");
+            return key.fingerprint;
+        } finally {
+            Files.deleteIfExists(upload.toPath());
+        }
+    }
+
     /** Decrypts an upload into the output folder. Always deletes the upload and any partial result. */
     void receive(File upload, String uploadName) throws RejectedException, IOException {
         File clear = null;
@@ -127,7 +145,12 @@ public final class DropBox implements AutoCloseable {
                 result = new Decryptor(keys, settings.requireSignature ? senders.list() : null)
                     .decrypt(upload, out, settings.maxDecryptedMb * 1024L * 1024);
             }
-            String name = output.save(clear, result.sender, SafeName.choose(result.fileName, uploadName));
+            String name = SafeName.choose(result.fileName, uploadName);
+            if (name.equalsIgnoreCase(PendingKeys.FOLDER)) {
+                // Otherwise one such file could keep the folder of this name from being created.
+                name = "_" + name;
+            }
+            name = output.save(clear, result.sender, name);
             listener.onEvent("Received " + name + " (" + result.size + " bytes, key " + result.kind.id + ")"
                 + (result.sender == null ? "" : ", signed by " + result.sender));
         } finally {

@@ -31,6 +31,8 @@
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/offer_apps_hint" />
         <Switch android:id="@+id/require_signature" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/require_signature" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/require_signature_hint" />
+        <Switch android:id="@+id/accept_keys" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/accept_keys" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/accept_keys_hint" />
         <TextView style="@style/Label" android:labelFor="@+id/max_upload" android:text="@string/max_upload" />
         <EditText android:id="@+id/max_upload" style="@style/Field" android:inputType="number" android:importantForAutofill="no" />
         <TextView style="@style/Label" android:labelFor="@+id/max_decrypted" android:text="@string/max_decrypted" />

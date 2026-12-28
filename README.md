@@ -133,7 +133,7 @@ By default anyone who can reach the page can send files. You can instead accept 
 signed by someone on your list. Unsigned files, and files signed by anyone else, are then rejected and erased.
 
 **Senders, once:** in Dead Drop Encrypt, choose *Create a signing key*, enter a name and a passphrase, and save the two
-files. Give the *public key* file to the owner. Keep the *private signing key* file and its passphrase: without them you
+files. Give the *public key* file to the owner, or submit it on the page if the owner allows that. Keep the *private signing key* file and its passphrase: without them you
 need a new key, and the owner has to approve it.
 
 **Owner, once per sender:** open *Approved senders* and add the public key. Compare the fingerprint with the sender
@@ -162,7 +162,30 @@ gpg -r "Dead drop box" -u alice@example.org --sign --encrypt report.pdf
 rsop encrypt --sign-with alice-private.asc 1.asc < report.pdf > report.pdf.pgp
 ```
 
-What a signature does not do:
+### Letting visitors submit their public key
+
+Switch on *Accept public keys from visitors* in Settings to add a form for that to the page. It is off by default. The
+key is sent as it is, neither encrypted nor signed. The drop box accepts only one OpenPGP public key per file, and only
+one that you could approve; private keys and everything else are rejected and erased.
+
+A key arrives as `Pending_Public_Key/NAME_FINGERPRINT.asc` in your folder for received files. The file contains nothing
+but the key. It then waits under *Approved senders*: compare the fingerprint with the sender through another channel, then
+press *Approve*. Nothing is ever approved by itself.
+
+```
+curl -T "Alice public key.asc" https://drop.example.org/key/     # visitor
+java -jar deaddrop.jar config acceptKeys=true                    # owner, once
+java -jar deaddrop.jar senders waiting                           # list the submitted keys
+java -jar deaddrop.jar senders approve FINGERPRINT Alice         # or: senders reject FINGERPRINT
+```
+
+- Anyone who can reach the page can submit a key under any name. Only the fingerprint tells whose it is.
+- Without HTTPS or Tor on the gateway, someone on the way could replace the key with their own.
+- A key can have at most 1 MB, and at most 100 keys can wait at a time.
+- After you choose another folder for received files, keys waiting in the old one are no longer listed.
+
+### What a signature does not do
+
 
 - It covers the content, not the file name.
 - Someone who intercepts an encrypted upload can send the same upload again, and it arrives twice. HTTPS or Tor on the
@@ -201,8 +224,8 @@ Needs JDK 21, plus the Android SDK (`ANDROID_HOME`) for the Android apps and Nod
 ```
 (cd encrypt-web && npm ci && npm test && npm run build) # encrypt-web/build/DeadDropEncrypt.html
 ./gradlew test appJar assembleDebug                     # the jars are in desktop/build/app and encrypt-desktop/build/app
-packaging/windows/build.sh 1.3.0 encrypt                # needs mingw-w64 and zip on Linux
-packaging/windows/build.sh 1.3.0 server                 # also needs nsis
+packaging/windows/build.sh 1.4.0 encrypt                # needs mingw-w64 and zip on Linux
+packaging/windows/build.sh 1.4.0 server                 # also needs nsis
 ```
 
 A drop box built this way offers no encryption apps. To pack them in, put the four files under their release names into

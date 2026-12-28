@@ -46,15 +46,15 @@ public final class SafeName {
         if (clean.matches("(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?")) {
             clean = "_" + clean;
         }
-        return shorten(clean);
+        return shorten(clean, MAX_BYTES);
     }
 
     /** Shortens to a byte limit while keeping the extension. */
-    private static String shorten(String name) {
+    static String shorten(String name, int maxBytes) {
         int dot = name.lastIndexOf('.');
         String extension = dot > 0 && name.length() - dot <= 12 ? name.substring(dot) : "";
         String stem = name.substring(0, name.length() - extension.length());
-        while (utf8(stem + extension) > MAX_BYTES && !stem.isEmpty()) {
+        while (utf8(stem + extension) > maxBytes && !stem.isEmpty()) {
             stem = stem.substring(0, stem.offsetByCodePoints(stem.length(), -1));
         }
         return stem + extension;

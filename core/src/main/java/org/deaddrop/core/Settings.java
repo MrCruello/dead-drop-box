@@ -32,6 +32,8 @@ public final class Settings {
     public boolean offerApps = true;
     /** Accepts only files signed by one of the {@link ApprovedSenders}. */
     public boolean requireSignature;
+    /** Lets visitors submit their public key for approval. */
+    public boolean acceptKeys;
     public int maxUploadMb = 512;
     public int maxDecryptedMb = 2048;
     /** Desktop: a path. Android: a document tree URI. */
@@ -135,7 +137,8 @@ public final class Settings {
         s.outputFolder = p.getProperty("outputFolder", s.outputFolder);
         s.offerApps = Boolean.parseBoolean(p.getProperty("offerApps", "" + s.offerApps));
         try {
-            s.requireSignature = isTrue(p.getProperty("requireSignature", "false"));
+            s.requireSignature = isTrue(p, "requireSignature");
+            s.acceptKeys = isTrue(p, "acceptKeys");
             s.startMode = StartMode.valueOf(p.getProperty("startMode", s.startMode.name()));
             s.port = Integer.parseInt(p.getProperty("port", "" + s.port));
             s.maxUploadMb = Integer.parseInt(p.getProperty("maxUploadMb", "" + s.maxUploadMb));
@@ -148,9 +151,10 @@ public final class Settings {
     }
 
     /** Strict, because taking a typing mistake for "false" could open the drop box to everyone. */
-    private static boolean isTrue(String value) {
+    private static boolean isTrue(Properties p, String name) {
+        String value = p.getProperty(name, "false");
         if (!value.equals("true") && !value.equals("false")) {
-            throw new IllegalArgumentException("requireSignature must be true or false");
+            throw new IllegalArgumentException(name + " must be true or false");
         }
         return value.equals("true");
     }
@@ -168,6 +172,7 @@ public final class Settings {
         p.setProperty("passwordHash", passwordHash);
         p.setProperty("offerApps", "" + offerApps);
         p.setProperty("requireSignature", "" + requireSignature);
+        p.setProperty("acceptKeys", "" + acceptKeys);
         p.setProperty("maxUploadMb", "" + maxUploadMb);
         p.setProperty("maxDecryptedMb", "" + maxDecryptedMb);
         p.setProperty("outputFolder", outputFolder);

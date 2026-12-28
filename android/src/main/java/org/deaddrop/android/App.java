@@ -10,6 +10,7 @@ import java.util.Deque;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.deaddrop.core.ApprovedSenders;
+import org.deaddrop.core.PendingKeys;
 import org.deaddrop.core.Runner;
 import org.deaddrop.core.SecretProtector;
 import org.deaddrop.core.Settings;
@@ -55,6 +56,10 @@ public class App extends Application {
 
     ApprovedSenders senders() {
         return new ApprovedSenders(dataDir);
+    }
+
+    PendingKeys pending() throws IOException {
+        return new PendingKeys(new TreeFolder(this, settings().outputFolder));
     }
 
     void save(Settings settings) throws IOException {

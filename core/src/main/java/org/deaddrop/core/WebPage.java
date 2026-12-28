@@ -17,8 +17,9 @@ final class WebPage {
         + "p{margin:.5rem 0}";
 
     private static final String SIGNED_ONLY = "<p><strong>This drop box accepts only signed files from approved senders."
-        + "</strong> Sign your file while you encrypt it. If you are new here, create a signing key and give its public"
-        + " key to the owner first, never the private key.</p>";
+        + "</strong> Sign your file while you encrypt it. If you are new here, create a signing key first, and ";
+    private static final String GIVE_KEY = "give its public key to the owner, never the private key.</p>";
+    private static final String SUBMIT_KEY = "<a href=\"#key\">submit its public key</a>, never the private key.</p>";
 
     private WebPage() {
     }
@@ -31,7 +32,7 @@ final class WebPage {
         html.append("<h1>").append(escape(settings.title)).append("</h1>")
             .append("<p>Encrypt your file to <strong>one</strong> of the public keys below, then upload the encrypted")
             .append(" file. Anything else is rejected and erased.</p>")
-            .append(settings.requireSignature ? SIGNED_ONLY : "")
+            .append(!settings.requireSignature ? "" : SIGNED_ONLY + (settings.acceptKeys ? SUBMIT_KEY : GIVE_KEY))
             .append("<h2>1. Choose a public key</h2><p>Use the first key your OpenPGP software supports. Check the")
             .append(" fingerprint with the owner through another channel.</p>");
         for (DropKey key : keys) {
@@ -49,6 +50,15 @@ final class WebPage {
             .append(settings.maxUploadMb).append(" MB</label><input id=f type=file name=file required>")
             .append("<button>Upload</button></form><p>Or from a command line:</p><pre>curl -T file.pgp ")
             .append(escape(url)).append("upload/</pre>");
+        if (settings.acceptKeys) {
+            html.append("<h2 id=key>Submit your public key</h2><p>For senders who sign their files. Submit the public key")
+                .append(" as it is, without encrypting it, and never your private key. The owner compares its fingerprint")
+                .append(" with you before approving it.</p><form method=post enctype=\"multipart/form-data\" action=\"")
+                .append(base).append("/key\"><label for=k>Your OpenPGP public key (.asc, .gpg, .pgp or .key), at most ")
+                .append(ApprovedSenders.MAX_KEY_BYTES >> 20)
+                .append(" MB</label><input id=k type=file name=file required><button>Submit public key</button></form>")
+                .append("<p>Or from a command line:</p><pre>curl -T key.asc ").append(escape(url)).append("key/</pre>");
+        }
         return page(settings.title, html.toString());
     }
 

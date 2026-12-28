@@ -147,14 +147,14 @@ class SignatureTest {
         }
     }
 
-    private static PGPKeyPair pair(int daysAgo) throws Exception {
+    static PGPKeyPair pair(int daysAgo) throws Exception {
         PGPKeyPairGenerator generator = new BcPGPKeyPairGeneratorProvider()
             .get(4, new Date(System.currentTimeMillis() - daysAgo * DAY));
         return generator.generateLegacyEd25519KeyPair();
     }
 
     /** Makes a certificate for a v4 key. */
-    private static String certificate(PGPKeyPair primary, int hash, long lifeSeconds, int flags, PGPKeyPair subkey,
+    static String certificate(PGPKeyPair primary, int hash, long lifeSeconds, int flags, PGPKeyPair subkey,
                                       boolean ownershipProof) throws Exception {
         PGPSignatureSubpacketGenerator own = new PGPSignatureSubpacketGenerator();
         own.setKeyFlags(true, flags);
@@ -181,11 +181,11 @@ class SignatureTest {
         return new BcPGPContentSignerBuilder(pair.getPublicKey().getAlgorithm(), hash);
     }
 
-    private static String certificate(PGPKeyPair pair) throws Exception {
+    static String certificate(PGPKeyPair pair) throws Exception {
         return certificate(pair, HashAlgorithmTags.SHA512, 0, KeyFlags.CERTIFY_OTHER | KeyFlags.SIGN_DATA, null, false);
     }
 
-    private static String armor(PGPPublicKeyRing ring) throws IOException {
+    static String armor(PGPPublicKeyRing ring) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ArmoredOutputStream armor = new ArmoredOutputStream(out)) {
             ring.encode(armor);

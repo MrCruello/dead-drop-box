@@ -256,7 +256,7 @@ class ServerTest {
     @Test
     void secondInstanceIsRefused() throws Exception {
         f.start();
-        assertThrows(IOException.class, () -> DropBox.start(f.data(), Fixture.PLAIN, f.settings, (a, b, c) -> c, m -> { }));
+        assertThrows(IOException.class, () -> DropBox.start(f.data(), Fixture.PLAIN, f.settings, Fixture.folder(f.output), m -> { }));
         assertEquals(200, get("/").statusCode());
     }
 

@@ -166,6 +166,9 @@ class InteropSignatureTest extends Interop {
         File secret = dir.resolve("secret.asc").toFile();
         run(null, secret, with(pass, "--armor", "--export-secret-keys", "Bob"));
         assertEquals("Bob", ApprovedSenders.read(read(sender)).name);
+        File binary = dir.resolve("sender.gpg").toFile();
+        run(null, binary, "gpg", "--batch", "--export", "Bob");
+        assertEquals("Bob", ApprovedSenders.read(Files.readAllBytes(binary.toPath())).name);
         assertTrue(ApprovedSenders.read(read(sender)).description().contains("not post-quantum"));
 
         File cert = file("box.asc", Fixture.key(KeyKind.CURVE25519).armoredPublicKey.getBytes());

@@ -14,6 +14,7 @@ import org.deaddrop.core.ApprovedSenders;
 import org.deaddrop.core.DropKey;
 import org.deaddrop.core.KeyVault;
 import org.deaddrop.core.OwnerOnly;
+import org.deaddrop.core.PendingKeys;
 import org.deaddrop.core.Runner;
 import org.deaddrop.core.SecretProtector;
 import org.deaddrop.core.Settings;
@@ -79,6 +80,15 @@ final class App {
 
     ApprovedSenders senders() {
         return new ApprovedSenders(dataDir);
+    }
+
+    PendingKeys pending() throws IOException {
+        return new PendingKeys(new DiskFolder(outputFolder(settings())));
+    }
+
+    /** Public keys that visitors submitted. Looking does not create the folder for received files. */
+    List<PendingKeys.Waiting> waiting() throws IOException {
+        return Files.isDirectory(outputFolder(settings())) ? pending().list() : List.of();
     }
 
     static Path outputFolder(Settings settings) {

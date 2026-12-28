@@ -57,12 +57,30 @@ final class Fixture implements AutoCloseable {
     }
 
     Fixture start() throws IOException {
-        box = DropBox.start(data(), PLAIN, settings, (file, sender, name) -> {
-            Path folder = sender == null ? output : Files.createDirectories(output.resolve(sender));
-            Files.copy(file.toPath(), folder.resolve(name));
-            return name;
-        }, events::add);
+        box = DropBox.start(data(), PLAIN, settings, folder(output), events::add);
         return this;
+    }
+
+    static OutputFolder folder(Path output) {
+        return new OutputFolder() {
+            public String save(File file, String sender, String name) throws IOException {
+                Path folder = sender == null ? output : Files.createDirectories(output.resolve(sender));
+                Files.copy(file.toPath(), folder.resolve(name));
+                return name;
+            }
+
+            public List<String> list(String folder) throws IOException {
+                return Files.isDirectory(output.resolve(folder)) ? names(output.resolve(folder)) : List.of();
+            }
+
+            public byte[] read(String folder, String name, int limit) throws IOException {
+                return Files.readAllBytes(output.resolve(folder).resolve(name));
+            }
+
+            public void delete(String folder, String name) throws IOException {
+                Files.deleteIfExists(output.resolve(folder).resolve(name));
+            }
+        };
     }
 
     File data() {

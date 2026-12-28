@@ -17,7 +17,15 @@ for mode in "$@"; do
 done
 # Only signed files from approved senders. The running drop box notices the change by itself.
 echo 'a long passphrase' | java -jar encrypt.jar --new-key Alice
-drop senders add 'Alice public key.asc'
+drop config acceptKeys=true > /dev/null
+for i in $(seq 60); do curl -s http://127.0.0.1:18080/ | grep -q 'Submit public key' && break; sleep 1; done
+code=$(curl -s -o /dev/null -w '%{http_code}' -T 'Alice private signing key.asc' http://127.0.0.1:18080/key/)
+if [ "$code" != 422 ]; then echo "FAILED: private key answered with $code"; exit 1; fi
+curl -sf -T 'Alice public key.asc' http://127.0.0.1:18080/key/
+if [ "$(ls out/Pending_Public_Key | wc -l)" != 1 ]; then echo 'FAILED: one key should wait'; exit 1; fi
+drop senders waiting
+drop senders approve "$(ls out/Pending_Public_Key | sed 's/.*_//; s/[.]asc$//')"
+if [ -n "$(ls out/Pending_Public_Key)" ]; then echo 'FAILED: the approved key still waits'; exit 1; fi
 drop config requireSignature=true > /dev/null
 for i in $(seq 60); do curl -s http://127.0.0.1:18080/ | grep -q 'approved senders' && break; sleep 1; done
 echo signed > signed.txt

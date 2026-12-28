@@ -100,7 +100,7 @@ final class MainWindow {
         tabs.addTab("Encrypt a file", new EncryptPanel());
         frame.setContentPane(tabs);
         frame.setIconImage(icon(64));
-        frame.setMinimumSize(new Dimension(760, 660));
+        frame.setMinimumSize(new Dimension(760, 710));
         frame.pack();
         frame.setLocationRelativeTo(null);
         boolean tray = addTrayIcon();
@@ -339,6 +339,7 @@ final class MainWindow {
         JTextField proxies = new JTextField(s.trustedProxies, 30);
         JCheckBox offer = new JCheckBox("Offer the encryption apps to senders", s.offerApps);
         JCheckBox signed = new JCheckBox("Accept only signed files from approved senders", s.requireSignature);
+        JCheckBox keys = new JCheckBox("Accept public keys from visitors", s.acceptKeys);
         JSpinner upload = new JSpinner(new SpinnerNumberModel(s.maxUploadMb, 1, 1024 * 1024, 64));
         JSpinner decrypted = new JSpinner(new SpinnerNumberModel(s.maxDecryptedMb, 1, 1024 * 1024, 64));
         JComboBox<String> start = new JComboBox<>();
@@ -366,6 +367,7 @@ final class MainWindow {
         row(form, "Trusted gateways", proxies, "Addresses whose X-Forwarded-For header is believed.");
         row(form, "Downloads", offer, "Without HTTPS or Tor on the gateway, others can swap these apps for tampered ones.");
         row(form, "Senders", signed, "Each sender's files go into a folder of their own. See \"Approved senders\".");
+        row(form, "", keys, "They wait under \"Approved senders\" until you approve them.");
         row(form, "Largest upload (MB)", upload, null);
         row(form, "Largest decrypted file (MB)", decrypted, null);
         row(form, "Start automatically", start, App.isWindows()
@@ -389,6 +391,7 @@ final class MainWindow {
                     app.senders().checkNotEmpty();
                 }
                 next.requireSignature = signed.isSelected();
+                next.acceptKeys = keys.isSelected();
                 next.maxUploadMb = (Integer) upload.getValue();
                 next.maxDecryptedMb = (Integer) decrypted.getValue();
                 char[] typed = password.getPassword();

@@ -118,6 +118,8 @@ public class AndroidAppTest {
         ((Switch) activity.findViewById(R.id.start_boot)).setChecked(true);
         assertTrue(((Switch) activity.findViewById(R.id.offer_apps)).isChecked());
         ((Switch) activity.findViewById(R.id.offer_apps)).setChecked(false);
+        assertFalse(((Switch) activity.findViewById(R.id.accept_keys)).isChecked());
+        ((Switch) activity.findViewById(R.id.accept_keys)).setChecked(true);
         activity.findViewById(R.id.save).performClick();
         for (int i = 0; i < 200 && !activity.isFinishing(); i++) {
             Thread.sleep(50);
@@ -126,6 +128,7 @@ public class AndroidAppTest {
         Settings s = app.settings();
         assertEquals(9090, s.port);
         assertFalse(s.offerApps);
+        assertTrue(s.acceptKeys);
         assertEquals("/drop", s.pathPrefix);
         assertEquals("alice", s.username);
         assertTrue(s.isRestricted());
@@ -267,8 +270,12 @@ public class AndroidAppTest {
 
         @Override
         public Bundle call(String method, String argument, Bundle extras) {
-            assertEquals("android:createDocument", method);
             Uri parent = extras.getParcelable("uri");
+            if (method.equals("android:deleteDocument")) {
+                assertTrue(at(parent).delete());
+                return new Bundle();
+            }
+            assertEquals("android:createDocument", method);
             String name = extras.getString(Document.COLUMN_DISPLAY_NAME);
             File file = new File(at(parent), name);
             for (int n = 1; file.exists(); n++) {
@@ -311,8 +318,7 @@ public class AndroidAppTest {
         }
     }
 
-    @Test
-    public void everySenderGetsTheirOwnFolder() throws Exception {
+    private Uri tree() throws Exception {
         Storage.root = java.nio.file.Files.createTempDirectory("tree").toFile();
         String authority = "com.android.externalstorage.documents";
         ProviderInfo info = new ProviderInfo();
@@ -321,10 +327,59 @@ public class AndroidAppTest {
         Uri tree = Uri.parse("content://" + authority + "/tree/primary%3ADrop");
         app.getContentResolver().takePersistableUriPermission(tree,
             Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        return tree;
+    }
+
+    @Test
+    public void submittedKeysAreApprovedOrDeleted() throws Exception {
+        org.deaddrop.core.Settings settings = app.settings();
+        settings.outputFolder = tree().toString();
+        settings.acceptKeys = true;
+        app.save(settings);
+        SigningKey.Created alice = SigningKey.create("Alice", "12345678".toCharArray());
+        File folder = new File(Storage.root, "Pending_Public_Key");
+        assertTrue(folder.mkdir());
+        File good = new File(folder, "a_" + alice.fingerprint.replace(" ", "") + ".asc");
+        File odd = new File(folder, "b.asc");
+        java.nio.file.Files.write(good.toPath(), alice.publicKey.getBytes());
+        java.nio.file.Files.write(odd.toPath(), "nonsense".getBytes());
+
+        SendersActivity activity = Robolectric.setupActivity(SendersActivity.class);
+        android.view.ViewGroup list = activity.findViewById(R.id.waiting_list);
+        waitFor(() -> list.getChildCount() == 2);
+        assertFalse(list.getChildAt(1).findViewById(R.id.rename_sender).isEnabled());
+        assertTrue(((TextView) list.getChildAt(0).findViewById(R.id.sender_details)).getText().toString()
+            .contains(alice.fingerprint));
+        list.getChildAt(0).findViewById(R.id.rename_sender).performClick();
+        android.app.AlertDialog question = dialog();
+        assertTrue(shadowOf(question).getMessage().toString().contains(alice.fingerprint));
+        assertTrue("not before the question is answered", app.senders().list().isEmpty());
+        confirm(question, "Alice A");
+        waitFor(() -> list.getChildCount() == 1);
+        assertEquals("Alice A", app.senders().list().get(0).name);
+        assertFalse(good.exists());
+        assertTrue(odd.exists());
+        list.getChildAt(0).findViewById(R.id.remove_sender).performClick();
+        assertTrue(odd.exists());
+        dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        waitFor(() -> list.getChildCount() == 0);
+        assertFalse(odd.exists());
+        assertEquals(app.getString(R.string.waiting_none), text(activity, R.id.waiting_state));
+    }
+
+    private static void waitFor(java.util.function.BooleanSupplier condition) throws Exception {
+        for (int i = 0; i < 400 && !condition.getAsBoolean(); i++) {
+            Thread.sleep(25);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertTrue(condition.getAsBoolean());
+    }
+
+    @Test
+    public void everySenderGetsTheirOwnFolder() throws Exception {
+        TreeFolder folder = new TreeFolder(app, tree().toString());
         File clear = File.createTempFile("clear", ".tmp");
         java.nio.file.Files.write(clear.toPath(), "hello".getBytes());
-
-        TreeFolder folder = new TreeFolder(app, tree.toString());
         assertEquals("a.txt", folder.save(clear, "Zo\u00eb", "a.txt"));
         assertEquals("b.txt", folder.save(clear, "Zo\u00eb", "b.txt"));
         assertEquals("b.txt", folder.save(clear, "Bob", "b.txt"));

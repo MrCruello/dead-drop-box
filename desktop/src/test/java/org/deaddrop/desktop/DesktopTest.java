@@ -48,6 +48,16 @@ class DesktopTest {
         assertEquals("new", Files.readString(out.resolve("Zo\u00eb/a.txt")));
         assertEquals("new", Files.readString(out.resolve("Bob/a (2).txt")));
         assertThrows(java.io.IOException.class, () -> folder.save(in.toFile(), "a.txt", "b"), "a file is in the way");
+
+        Files.writeString(out.resolve("Bob/.incoming-1.part"), "half");
+        Files.createDirectory(out.resolve("Bob/folder"));
+        assertEquals(java.util.Set.of("a.txt", "a (2).txt"), java.util.Set.copyOf(folder.list("Bob")));
+        assertEquals(java.util.List.of(), folder.list("Nobody"));
+        assertEquals("new", new String(folder.read("Bob", "a.txt", 3)));
+        assertThrows(java.io.IOException.class, () -> folder.read("Bob", "a.txt", 2));
+        folder.delete("Bob", "a.txt");
+        folder.delete("Bob", "a.txt");
+        assertEquals(java.util.List.of("a (2).txt"), folder.list("Bob"));
     }
 
     private static Document parse(String xml, java.nio.charset.Charset charset) throws Exception {

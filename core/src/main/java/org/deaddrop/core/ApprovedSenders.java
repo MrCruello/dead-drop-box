@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -19,8 +20,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bouncycastle.bcpg.ArmoredInputStream;
 import org.bouncycastle.bcpg.ArmoredOutputStream;
+import org.bouncycastle.openpgp.PGPObjectFactory;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
+import org.bouncycastle.openpgp.PGPSecretKeyRing;
 import org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator;
 
 /**
@@ -41,9 +44,20 @@ public final class ApprovedSenders {
             this.fingerprint = Fingerprint.group(ring.getPublicKey().getFingerprint());
         }
 
+        /** @param text with or without spaces */
+        public boolean hasFingerprint(String text) {
+            return fingerprint.replace(" ", "").equalsIgnoreCase(text.replaceAll("\\s", ""));
+        }
+
         /** Empty when the key has expired and its signatures are refused. */
         List<PGPPublicKey> signingKeys() {
             return SigningKeys.usable(SigningKeys.certificate(ring), new Date());
+        }
+
+        void writeTo(OutputStream out) throws IOException {
+            try (ArmoredOutputStream armor = ArmoredOutputStream.builder().clearHeaders().enableCRC(false).build(out)) {
+                ring.encode(armor);
+            }
         }
 
         /** The kinds of signature this key makes, for people. */
@@ -73,22 +87,49 @@ public final class ApprovedSenders {
         folder = new File(dataDir, "senders");
     }
 
+    /** Reads a public key from a file, armored or binary. */
+    public static Sender read(byte[] file) throws IOException {
+        // The first byte of every binary OpenPGP packet has the highest bit set, and no armored file starts like that.
+        return file.length > 0 && file[0] < 0 ? suggest(parse(new ByteArrayInputStream(file)))
+            : read(new String(file, StandardCharsets.UTF_8));
+    }
+
     /** Reads a public key without approving it. Its name is only a suggestion: anyone can write anything there. */
     public static Sender read(String armored) throws IOException {
         if (armored.contains("PRIVATE KEY BLOCK")) {
-            throw new IOException("This is a private key. It belongs to the sender alone: ask for the public key");
+            throw privateKey();
         }
         Matcher blocks = BLOCK.matcher(armored);
         if (!blocks.find()) {
-            throw new IOException("This is not an OpenPGP public key");
+            throw new PublicKeyException(PublicKeyException.Reason.NOT_A_KEY, "This is not an OpenPGP public key");
         }
         PGPPublicKeyRing ring = parse(blocks.group());
         if (blocks.find()) {
-            throw new IOException("Add one public key at a time");
+            throw several();
         }
+        return suggest(ring);
+    }
+
+    private static PublicKeyException privateKey() {
+        return new PublicKeyException(PublicKeyException.Reason.PRIVATE,
+            "This is a private key. It belongs to the sender alone: ask for the public key");
+    }
+
+    private static PublicKeyException several() {
+        return new PublicKeyException(PublicKeyException.Reason.SEVERAL, "Add one public key at a time");
+    }
+
+    private static PublicKeyException unreadable(Exception e) {
+        PublicKeyException problem = new PublicKeyException(PublicKeyException.Reason.NOT_A_KEY,
+            "Unreadable public key: " + e.getMessage());
+        problem.initCause(e);
+        return problem;
+    }
+
+    private static Sender suggest(PGPPublicKeyRing ring) throws IOException {
         try {
             if (new Sender("", ring).signingKeys().isEmpty()) {
-                throw new IOException(
+                throw new PublicKeyException(PublicKeyException.Reason.UNUSABLE,
                     "This key cannot sign files: it is expired, revoked, too weak, or not made for signing");
             }
             String own = SigningKey.ownerName(SigningKeys.certificate(ring));
@@ -96,17 +137,38 @@ public final class ApprovedSenders {
             String withoutAddress = own.replaceFirst("\\s*<[^<>]*>\\s*$", "");
             return new Sender(safe(withoutAddress.isEmpty() ? own : withoutAddress), ring);
         } catch (RuntimeException e) {
-            throw new IOException("Unreadable public key: " + e.getMessage(), e);
+            throw unreadable(e);
         }
     }
 
     private static PGPPublicKeyRing parse(String block) throws IOException {
         try (InputStream in = new ArmoredInputStream(
             new ByteArrayInputStream((block + "\n").getBytes(StandardCharsets.UTF_8)))) {
-            return new PGPPublicKeyRing(in, new BcKeyFingerprintCalculator());
-        } catch (RuntimeException e) {
-            throw new IOException("Unreadable public key: " + e.getMessage(), e);
+            return parse(in);
         }
+    }
+
+    /** Exactly one public key and nothing after it. */
+    private static PGPPublicKeyRing parse(InputStream packets) throws IOException {
+        Object key;
+        Object next;
+        try {
+            PGPObjectFactory objects = new PGPObjectFactory(packets, new BcKeyFingerprintCalculator());
+            key = objects.nextObject();
+            next = key instanceof PGPPublicKeyRing ? objects.nextObject() : null;
+        } catch (IOException | RuntimeException e) {
+            throw unreadable(e);
+        }
+        if (key instanceof PGPSecretKeyRing || next instanceof PGPSecretKeyRing) {
+            throw privateKey();
+        }
+        if (!(key instanceof PGPPublicKeyRing)) {
+            throw new PublicKeyException(PublicKeyException.Reason.NOT_A_KEY, "This is not an OpenPGP public key");
+        }
+        if (next != null) {
+            throw several();
+        }
+        return (PGPPublicKeyRing) key;
     }
 
     private static String safe(String name) {
@@ -148,6 +210,9 @@ public final class ApprovedSenders {
         if (sender.name.isEmpty()) {
             throw new IOException("Enter a name for this sender");
         }
+        if (comparable(sender.name).equals(comparable(PendingKeys.FOLDER))) {
+            throw new IOException("Choose another name: this one is the folder of the waiting public keys");
+        }
         for (Sender other : list()) {
             if (!other.fingerprint.equals(sender.fingerprint) && comparable(other.name).equals(comparable(sender.name))) {
                 throw new IOException("There is already a sender named " + other.name);
@@ -159,9 +224,7 @@ public final class ApprovedSenders {
         OwnerOnly.apply(folder);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write((sender.name + "\n").getBytes(StandardCharsets.UTF_8));
-        try (ArmoredOutputStream armor = ArmoredOutputStream.builder().clearHeaders().enableCRC(false).build(out)) {
-            sender.ring.encode(armor);
-        }
+        sender.writeTo(out);
         Files2.writeAtomically(file(sender.fingerprint), out.toByteArray());
         return sender;
     }

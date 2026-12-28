@@ -47,6 +47,9 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
     private final Settings settings;
     private State state = State.WAITING;
     private Upload upload;
+    private int limitMb;
+    /** Fingerprint of the public key that this upload turned out to be, or null. */
+    private String receivedKey;
     private boolean holdsUploadSlot;
     /** The app being sent, or null. Its download slot is held as long as this is set. */
     private InputStream download;
@@ -109,7 +112,15 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
             return;
         }
         if (path.equals("/upload") || path.startsWith("/upload/")) {
-            beginUpload(ctx, request, path);
+            beginUpload(ctx, request, path, false);
+            return;
+        }
+        if (path.equals("/key") || path.startsWith("/key/")) {
+            if (settings.acceptKeys) {
+                beginUpload(ctx, request, path, true);
+            } else {
+                refuse(ctx, HttpResponseStatus.NOT_FOUND, "Not found", "There is nothing here.");
+            }
             return;
         }
         if (!request.method().equals(HttpMethod.GET) && !headOnly) {
@@ -238,7 +249,7 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         return path;
     }
 
-    private void beginUpload(ChannelHandlerContext ctx, HttpRequest request, String path) throws IOException {
+    private void beginUpload(ChannelHandlerContext ctx, HttpRequest request, String path, boolean key) throws IOException {
         boolean put = request.method().equals(HttpMethod.PUT);
         boolean form = request.method().equals(HttpMethod.POST) && Upload.isForm(request);
         if (!put && !form) {
@@ -248,12 +259,14 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         }
         String name;
         try {
-            name = path.length() > 8 ? QueryStringDecoder.decodeComponent(path.substring(8)) : "";
+            int slash = path.indexOf('/', 1);
+            name = slash < 0 ? "" : QueryStringDecoder.decodeComponent(path.substring(slash + 1));
         } catch (IllegalArgumentException e) {
             refuse(ctx, HttpResponseStatus.BAD_REQUEST, "Bad request", "The file name is not encoded correctly.");
             return;
         }
-        long limit = settings.maxUploadMb * 1024L * 1024;
+        limitMb = key ? ApprovedSenders.MAX_KEY_BYTES >> 20 : settings.maxUploadMb;
+        long limit = limitMb * 1024L * 1024;
         long announced = HttpUtil.getContentLength(request, 0L);
         // The form itself adds a little around the file.
         if (announced > limit + (form ? 64 * 1024 : 0)) {
@@ -270,9 +283,12 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
             return;
         }
         holdsUploadSlot = true;
-        MessageInspector inspector = new MessageInspector(server.box.keys());
-        upload = form ? Upload.form(request, server.box, inspector, limit)
-            : Upload.raw(name, server.box, inspector, limit);
+        receivedKey = null;
+        MessageInspector inspector = key ? null : new MessageInspector(server.box.keys());
+        Upload.Receiver receiver = key
+            ? (file, given) -> receivedKey = server.box.receiveKey(file, given) : server.box::receive;
+        upload = form ? Upload.form(request, server.box, inspector, limit, receiver)
+            : Upload.raw(name, server.box, inspector, limit, receiver);
         state = State.RECEIVING;
         if (HttpUtil.is100ContinueExpected(request)) {
             ctx.writeAndFlush(new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.CONTINUE,
@@ -285,8 +301,18 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
             upload.add(content);
             if (content instanceof LastHttpContent) {
                 upload.finish();
-                answerUpload(ctx, HttpResponseStatus.OK, "Received", "The file was accepted and decrypted.");
+                answerUpload(ctx, HttpResponseStatus.OK, "Received", receivedKey == null
+                    ? "The file was accepted and decrypted."
+                    : "Your public key was received and is waiting for approval. Its fingerprint, for comparing with"
+                        + " the owner through another channel: " + receivedKey);
             }
+        } catch (PublicKeyException e) {
+            server.box.log("Rejected and erased a submitted public key: " + e.getMessage());
+            answerUpload(ctx, HttpResponseStatus.UNPROCESSABLE_ENTITY, "Rejected", explain(e.reason));
+        } catch (PendingKeys.FullException e) {
+            server.box.log("Did not take a public key: " + e.getMessage());
+            answerUpload(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, "Not taken",
+                "Too many public keys are waiting for approval. Try again later.");
         } catch (Upload.TooLargeException e) {
             answerUpload(ctx, HttpResponseStatus.REQUEST_ENTITY_TOO_LARGE, "Too large", tooLarge());
         } catch (RejectedException e) {
@@ -300,8 +326,23 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         }
     }
 
+    private static String explain(PublicKeyException.Reason reason) {
+        switch (reason) {
+            case PRIVATE:
+                return "This is a PRIVATE key. It was erased here, but it has travelled over the network: create a new"
+                    + " key, and submit only its public key.";
+            case SEVERAL:
+                return "Submit one public key at a time, with nothing else in the file. It was erased.";
+            case UNUSABLE:
+                return "This public key cannot be used for signing files: it is expired, revoked, too weak or damaged,"
+                    + " or not made for signing. It was erased.";
+            default:
+                return "This is not a readable OpenPGP public key. It was erased.";
+        }
+    }
+
     private String tooLarge() {
-        return "At most " + settings.maxUploadMb + " MB are accepted. Nothing was kept.";
+        return "At most " + limitMb + " MB are accepted. Nothing was kept.";
     }
 
     private void answerUpload(ChannelHandlerContext ctx, HttpResponseStatus status, String heading, String text) {
