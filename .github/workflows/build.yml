@@ -39,6 +39,14 @@ jobs:
       - name: Test and build the web page
         working-directory: encrypt-web
         run: npm ci --ignore-scripts && npm test && npm run build
+      # Maven Central limits downloads from GitHub's shared machines for a while. Only the download is repeated, never a test.
+      - name: Download the libraries
+        run: |
+          for pause in 30 60 90 120 0; do
+            ./gradlew --no-parallel --no-configuration-cache :encrypt-desktop:fetchLibraries :encrypt-android:fetchLibraries :android-sender:fetchLibraries && exit 0
+            sleep "$pause"
+          done
+          exit 1
       - name: Test and build
         run: >
           ./gradlew :sender:build :encrypt-desktop:test :encrypt-desktop:appJar :android-sender:lintDebug
@@ -113,6 +121,14 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis gcc-mingw-w64-x86-64-win32 zip gnupg
       - name: Install rsop, an independent OpenPGP implementation
         run: cargo install rsop --version 0.14.1 --root "$RUNNER_TEMP/rsop"
+      # Maven Central limits downloads from GitHub's shared machines for a while. Only the download is repeated, never a test.
+      - name: Download the libraries
+        run: |
+          for pause in 30 60 90 120 0; do
+            ./gradlew --no-parallel --no-configuration-cache :core:fetchLibraries :desktop:fetchLibraries :android:fetchLibraries && exit 0
+            sleep "$pause"
+          done
+          exit 1
       # The Java tests also decrypt what the web page's code encrypts.
       - name: Prepare the web page's code
         working-directory: encrypt-web

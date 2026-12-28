@@ -4,3 +4,16 @@ plugins {
 }
 ext { bcVersion = '1.87'; nettyVersion = '4.1.142.Final'; junitVersion = '5.13.4' }
 allprojects { group = 'org.deaddrop'; version = '1.2.0' }
+
+// Downloads the libraries without running anything, so that the workflow can repeat this when a server refuses.
+subprojects {
+    tasks.register('fetchLibraries') {
+        doLast {
+            configurations.findAll { it.canBeResolved && it.name ==~ /(?i).*(compile|runtime)Classpath/ }.each {
+                it.incoming.artifactView {
+                    componentFilter { id -> id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+                }.files.files
+            }
+        }
+    }
+}
