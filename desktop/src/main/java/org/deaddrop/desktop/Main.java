@@ -4,10 +4,12 @@ import java.awt.GraphicsEnvironment;
 import java.io.Console;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.deaddrop.core.ApprovedSenders;
 import org.deaddrop.core.DropBox;
 import org.deaddrop.core.DropKey;
 import org.deaddrop.core.Runner;
@@ -28,10 +30,14 @@ public final class Main {
           config NAME=VALUE ...        change settings, for example: config port=9000 bindAddress=0.0.0.0
           login USERNAME               require this username and a password (asked for, or read from input)
           login off                    allow access without a password
-          encrypt KEYFILE FILE [OUT]   encrypt FILE for a drop box whose public key is in KEYFILE
+          senders                      list the approved senders
+          senders add KEYFILE [NAME]   approve the owner of a public key; NAME is also the name of their folder
+          senders remove FINGERPRINT   remove an approved sender
+          encrypt [--sign PRIVATEKEY] KEYFILE FILE [OUT]
+                                       encrypt FILE for a drop box whose public key is in KEYFILE
 
         Settings: title bindAddress port publicUrl pathPrefix trustedProxies maxUploadMb maxDecryptedMb outputFolder
-                  offerApps
+                  offerApps requireSignature (accept only files signed by an approved sender)
         """;
 
     private Main() {
@@ -66,7 +72,8 @@ public final class Main {
                 case "keys" -> keys(new App(), rest);
                 case "config" -> config(new App(), rest);
                 case "login" -> login(new App(), one(rest));
-                case "encrypt" -> encrypt(rest);
+                case "senders" -> senders(new App(), rest);
+                case "encrypt" -> org.deaddrop.encrypt.Main.encrypt(rest);
                 case "help", "-h", "--help" -> System.out.println(HELP);
                 default -> throw new IllegalArgumentException("Unknown command: " + command);
             }
@@ -146,11 +153,12 @@ public final class Main {
                 case "publicUrl" -> s.publicUrl = value;
                 case "pathPrefix" -> s.pathPrefix = value;
                 case "trustedProxies" -> s.trustedProxies = value;
-                case "offerApps" -> {
-                    if (!value.equals("true") && !value.equals("false")) {
-                        throw new IllegalArgumentException("offerApps must be true or false");
+                case "offerApps" -> s.offerApps = isTrue(name, value);
+                case "requireSignature" -> {
+                    if (isTrue(name, value) && !s.requireSignature) {
+                        app.senders().checkNotEmpty();
                     }
-                    s.offerApps = value.equals("true");
+                    s.requireSignature = isTrue(name, value);
                 }
                 case "maxUploadMb" -> s.maxUploadMb = Integer.parseInt(value);
                 case "maxDecryptedMb" -> s.maxDecryptedMb = Integer.parseInt(value);
@@ -162,10 +170,53 @@ public final class Main {
             app.save(s);
         }
         System.out.printf("title=%s%nbindAddress=%s%nport=%d%npublicUrl=%s%npathPrefix=%s%ntrustedProxies=%s%n"
-                + "offerApps=%s%nmaxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
-            s.title, s.bindAddress, s.port, s.publicUrl, s.pathPrefix, s.trustedProxies, s.offerApps, s.maxUploadMb,
+                + "offerApps=%s%nrequireSignature=%s%nmaxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
+            s.title, s.bindAddress, s.port, s.publicUrl, s.pathPrefix, s.trustedProxies, s.offerApps,
+            s.requireSignature, s.maxUploadMb,
             s.maxDecryptedMb, App.outputFolder(s), s.isRestricted() ? "login as " + s.username : "unrestricted",
             s.startMode.name().toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean isTrue(String name, String value) {
+        if (!value.equals("true") && !value.equals("false")) {
+            throw new IllegalArgumentException(name + " must be true or false");
+        }
+        return value.equals("true");
+    }
+
+    private static void senders(App app, List<String> args) throws IOException {
+        ApprovedSenders senders = app.senders();
+        if (args.isEmpty()) {
+            for (ApprovedSenders.Sender sender : senders.list()) {
+                show(sender);
+            }
+        } else if (args.get(0).equals("add") && (args.size() == 2 || args.size() == 3)) {
+            Path file = Path.of(args.get(1));
+            if (!Files.isRegularFile(file) || Files.size(file) > ApprovedSenders.MAX_KEY_BYTES) {
+                throw new IOException("Not a public key file: " + file);
+            }
+            ApprovedSenders.Sender key = ApprovedSenders.read(
+                new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+            show(senders.approve(key, args.size() == 3 ? args.get(2) : key.name));
+            System.err.println("Approved. Compare this fingerprint with the sender through another channel.");
+        } else if (args.get(0).equals("remove") && args.size() == 2) {
+            if (!senders.remove(args.get(1))) {
+                throw new IOException("There is no sender with this fingerprint");
+            }
+        } else {
+            throw new IllegalArgumentException("Unknown use of senders");
+        }
+        if (app.settings().requireSignature) {
+            if (senders.list().isEmpty()) {
+                System.err.println("Nobody is approved now, so every file is rejected.");
+            }
+        } else if (!args.isEmpty()) {
+            System.err.println("Files are still accepted from everyone. To change that: config requireSignature=true");
+        }
+    }
+
+    private static void show(ApprovedSenders.Sender sender) {
+        System.out.println(sender.name + "\n   " + sender.description() + "\n   " + sender.fingerprint);
     }
 
     private static void login(App app, String user) throws IOException {
@@ -181,10 +232,4 @@ public final class Main {
         app.save(settings);
     }
 
-    private static void encrypt(List<String> args) throws IOException {
-        if (args.size() < 2 || args.size() > 3) {
-            throw new IllegalArgumentException("encrypt needs a key file and a file");
-        }
-        org.deaddrop.encrypt.Main.encrypt(args);
-    }
 }

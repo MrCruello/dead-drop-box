@@ -26,6 +26,8 @@
         </activity>
         <activity android:name=".SettingsActivity" android:exported="false" android:label="@string/settings"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SendersActivity" android:exported="false" android:label="@string/senders"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".sender.EncryptActivity" android:exported="false" android:label="@string/encrypt_file"
             android:windowSoftInputMode="adjustResize" />
         <service android:name=".DropService" android:exported="false" android:foregroundServiceType="specialUse">

@@ -20,7 +20,7 @@ class RunnerTest {
     void create() throws Exception {
         f = new Fixture();
         f.settings.save(Runner.settingsFile(f.data()));
-        runner = new Runner(f.data(), Fixture.PLAIN, s -> (file, name) -> name, f.events::add);
+        runner = new Runner(f.data(), Fixture.PLAIN, s -> (file, sender, name) -> name, f.events::add);
         runner.start();
         await(runner::isListening);
     }

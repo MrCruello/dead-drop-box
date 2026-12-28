@@ -47,6 +47,7 @@ public class SettingsActivity extends Activity {
             set(R.id.max_decrypted, "" + s.maxDecryptedMb);
             ((Switch) findViewById(R.id.restricted)).setChecked(s.isRestricted());
             ((Switch) findViewById(R.id.offer_apps)).setChecked(s.offerApps);
+            ((Switch) findViewById(R.id.require_signature)).setChecked(s.requireSignature);
             ((Switch) findViewById(R.id.start_boot)).setChecked(s.startMode == StartMode.BOOT);
         }
         showFolder();
@@ -98,6 +99,7 @@ public class SettingsActivity extends Activity {
 
     private void save() {
         boolean restricted = ((Switch) findViewById(R.id.restricted)).isChecked();
+        boolean signed = ((Switch) findViewById(R.id.require_signature)).isChecked();
         boolean boot = ((Switch) findViewById(R.id.start_boot)).isChecked();
         String username = get(R.id.username).trim();
         String password = get(R.id.password);
@@ -138,6 +140,10 @@ public class SettingsActivity extends Activity {
                 } else if (!password.isEmpty() || !settings.isRestricted()) {
                     settings.setLogin(username, password.toCharArray());
                 }
+                if (signed && !settings.requireSignature) {
+                    App.of(this).senders().checkNotEmpty();
+                }
+                settings.requireSignature = signed;
                 App.of(this).save(settings);
             } catch (IOException | IllegalArgumentException e) {
                 message = e.getMessage();

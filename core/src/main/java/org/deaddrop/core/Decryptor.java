@@ -31,11 +31,14 @@ public final class Decryptor {
         public final KeyKind kind;
         public final String fileName;
         public final long size;
+        /** Name of the approved sender who signed it, or null when signatures were not checked. */
+        public final String sender;
 
-        Result(KeyKind kind, String fileName, long size) {
+        Result(KeyKind kind, String fileName, long size, String sender) {
             this.kind = kind;
             this.fileName = fileName;
             this.size = size;
+            this.sender = sender;
         }
     }
 
@@ -48,14 +51,22 @@ public final class Decryptor {
         }
     }
 
-    /** Signatures and wrappers in front of the file content may not exceed this. */
+    /** Signatures and wrappers before the file content, and again behind it, may not exceed this. */
     private static final long OVERHEAD_LIMIT = 1024 * 1024;
     private static final int MAX_NESTING = 4;
 
     private final List<DropKey> keys;
+    private final List<ApprovedSenders.Sender> senders;
 
+    /** Accepts files from anyone and ignores signatures. */
     public Decryptor(List<DropKey> keys) {
+        this(keys, null);
+    }
+
+    /** @param senders accepts only files signed by one of these; null accepts files from anyone */
+    public Decryptor(List<DropKey> keys, List<ApprovedSenders.Sender> senders) {
         this.keys = keys;
+        this.senders = senders;
     }
 
     public Result decrypt(File encrypted, OutputStream out, long maxSize) throws RejectedException, OutputException {
@@ -94,7 +105,7 @@ public final class Decryptor {
                         continue; // A hidden recipient that was not this key.
                     }
                     InputStream clear = session.getDataStream(factory);
-                    Result result = extract(key.kind, clear, out, maxSize);
+                    Result result = extract(key, clear, out, maxSize);
                     // Reads to the end and checks the authentication code over everything, not just the file.
                     if (!session.verify()) {
                         throw new RejectedException("integrity check failed");
@@ -118,23 +129,32 @@ public final class Decryptor {
         return Collections.unmodifiableList(found);
     }
 
-    private static Result extract(KeyKind kind, InputStream clear, OutputStream out, long maxSize)
+    private Result extract(DropKey key, InputStream clear, OutputStream out, long maxSize)
         throws RejectedException, IOException, PGPException {
         InputStream current = clear;
         for (int depth = 0; depth < MAX_NESTING; depth++) {
             Budget budget = new Budget(current);
             PGPObjectFactory packets = new PGPObjectFactory(budget, new BcKeyFingerprintCalculator());
             Object packet = packets.nextObject();
-            // Sender signatures are skipped: the box does not know its senders, so it could not judge them.
+            PGPOnePassSignatureList announced = null;
             while (packet instanceof PGPOnePassSignatureList || packet instanceof PGPSignatureList
                 || packet instanceof PGPMarker || packet instanceof PGPPadding) {
+                if (packet instanceof PGPOnePassSignatureList) {
+                    announced = (PGPOnePassSignatureList) packet;
+                }
                 packet = packets.nextObject();
             }
             if (packet instanceof PGPLiteralData) {
                 budget.lift();
                 PGPLiteralData literal = (PGPLiteralData) packet;
-                long size = copy(literal.getInputStream(), out, maxSize);
-                return new Result(kind, literal.getFileName(), size);
+                SignatureCheck check = senders == null ? null : new SignatureCheck(announced, senders);
+                long size = copy(literal.getInputStream(), out, maxSize, check);
+                String sender = null;
+                if (check != null) {
+                    budget.restrict();
+                    sender = check.verify(signatures(packets), key.primaryFingerprint).name;
+                }
+                return new Result(key.kind, literal.getFileName(), size, sender);
             }
             if (!(packet instanceof PGPCompressedData)) {
                 throw new RejectedException("contains no file");
@@ -145,13 +165,26 @@ public final class Decryptor {
         throw new RejectedException("nested too deeply");
     }
 
-    private static long copy(InputStream in, OutputStream out, long maxSize) throws RejectedException, IOException {
+    /** The signatures behind the file, or null. */
+    private static PGPSignatureList signatures(PGPObjectFactory packets) throws IOException {
+        Object packet = packets.nextObject();
+        while (packet instanceof PGPMarker || packet instanceof PGPPadding) {
+            packet = packets.nextObject();
+        }
+        return packet instanceof PGPSignatureList ? (PGPSignatureList) packet : null;
+    }
+
+    private static long copy(InputStream in, OutputStream out, long maxSize, SignatureCheck check)
+        throws RejectedException, IOException {
         byte[] buffer = new byte[64 * 1024];
         long total = 0;
         for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
             total += n;
             if (total > maxSize) {
                 throw new RejectedException("larger than allowed after decryption");
+            }
+            if (check != null) {
+                check.update(buffer, n);
             }
             try {
                 out.write(buffer, 0, n);
@@ -170,13 +203,17 @@ public final class Decryptor {
             super(in);
         }
 
+        void restrict() {
+            left = OVERHEAD_LIMIT;
+        }
+
         void lift() {
             left = Long.MAX_VALUE;
         }
 
         private int spend(int n) throws IOException {
             if (n > 0 && (left -= n) < 0) {
-                throw new IOException("too much data before the file");
+                throw new IOException("too much data around the file");
             }
             return n;
         }

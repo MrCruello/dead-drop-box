@@ -37,6 +37,8 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
 
     private static final String REJECTED = "The file is not encrypted to one of this drop box's keys, or is damaged."
         + " It was erased.";
+    private static final String REJECTED_SIGNED = "The file is not encrypted to one of this drop box's keys, is"
+        + " damaged, or is not signed by an approved sender. It was erased.";
     /** After an early refusal, keep reading briefly so the sender sees the answer instead of a broken connection. */
     private static final long DISCARD_SECONDS = 5;
     private static final int CHUNK_BYTES = 64 * 1024;
@@ -289,7 +291,8 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
             answerUpload(ctx, HttpResponseStatus.REQUEST_ENTITY_TOO_LARGE, "Too large", tooLarge());
         } catch (RejectedException e) {
             server.box.log("Rejected and erased an upload: " + e.getMessage());
-            answerUpload(ctx, HttpResponseStatus.UNPROCESSABLE_ENTITY, "Rejected", REJECTED);
+            answerUpload(ctx, HttpResponseStatus.UNPROCESSABLE_ENTITY, "Rejected",
+                server.box.settings().requireSignature ? REJECTED_SIGNED : REJECTED);
         } catch (IOException | RuntimeException e) {
             server.box.log("Could not store an upload: " + e.getMessage());
             answerUpload(ctx, HttpResponseStatus.INTERNAL_SERVER_ERROR, "Not stored",

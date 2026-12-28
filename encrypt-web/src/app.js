@@ -1,5 +1,6 @@
 import { encrypt } from './encrypt.js';
 import { readKeys } from './keys.js';
+import { createKey, readSigningKey } from './sign.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_KEY = 1024 * 1024;
@@ -11,9 +12,12 @@ let keys = [];
 let busy = false;
 let typing;
 let saved;
+/** The locked private key, when the file is to be signed. */
+let signingKey;
 
 function refresh() {
-  $('encrypt').disabled = busy || !keys.length || !$('file').files.length;
+  $('encrypt').disabled = busy || !keys.length || !$('file').files.length || Boolean($('sign-problem').textContent);
+  $('encrypt').textContent = signingKey ? 'Sign and encrypt' : 'Encrypt';
 }
 
 function showKeys(found, problem = '') {
@@ -79,6 +83,74 @@ function clearResult() {
   $('problem').textContent = '';
 }
 
+function showSigningKey(key, problem = '') {
+  signingKey = key;
+  $('sign-details').hidden = !key;
+  $('sign-owner').textContent = key ? `Signs as ${key.name}, key ${key.fingerprint}` : '';
+  $('sign-problem').textContent = problem;
+  $('passphrase').value = '';
+  clearResult();
+  refresh();
+}
+
+$('sign-file').addEventListener('change', async () => {
+  const [file] = $('sign-file').files;
+  showSigningKey();
+  if (!file) return;
+  try {
+    if (file.size > MAX_KEY) throw new Error('This file is too large to be a private key');
+    const key = readSigningKey(await file.text());
+    if ($('sign-file').files[0] === file) showSigningKey(key);
+  } catch (e) {
+    showSigningKey(undefined, e.message);
+  }
+});
+$('sign-off').addEventListener('click', () => {
+  $('sign-file').value = '';
+  showSigningKey();
+  $('sign-file').focus();
+});
+$('passphrase').addEventListener('input', clearResult);
+
+function offer(link, name, content) {
+  if (link.href) URL.revokeObjectURL(link.href);
+  link.href = URL.createObjectURL(new Blob([content], { type: 'application/octet-stream' }));
+  link.download = name;
+  link.textContent = `Save ${name}`;
+}
+
+$('create-key').addEventListener('click', async () => {
+  const [name, passphrase] = [$('new-name').value.trim(), $('new-passphrase').value];
+  $('created').hidden = true;
+  $('create-problem').textContent = '';
+  if (passphrase !== $('new-repeat').value) {
+    $('create-problem').textContent = 'The passphrases are different';
+    return;
+  }
+  $('create-key').disabled = true;
+  $('create-status').textContent = 'Creating the key…';
+  try {
+    const created = await createKey(name, passphrase);
+    const base = name.replace(/[/\\:*?"<>|]/g, '_');
+    offer($('save-private'), `${base} private signing key.asc`, created.privateKey);
+    offer($('save-public'), `${base} public key.asc`, created.publicKey);
+    $('new-fingerprint').textContent = created.fingerprint;
+    $('created').hidden = false;
+    $('create-status').textContent = 'Your key is ready.';
+    $('new-passphrase').value = '';
+    $('new-repeat').value = '';
+    if (!busy) {
+      $('sign-file').value = '';
+      showSigningKey(readSigningKey(created.privateKey));
+    }
+  } catch (e) {
+    $('create-status').textContent = '';
+    $('create-problem').textContent = `No key created: ${e.message}`;
+  } finally {
+    $('create-key').disabled = false;
+  }
+});
+
 async function* read(file) {
   for (let at = 0; at < file.size; at += READ) {
     $('status').textContent = `Encrypting… ${Math.floor((at / file.size) * 100)}%`;
@@ -93,12 +165,14 @@ $('encrypt').addEventListener('click', async () => {
   clearResult();
   busy = true;
   refresh();
-  $('status').textContent = 'Encrypting…';
+  $('status').textContent = signingKey ? 'Unlocking your signing key…' : 'Encrypting…';
+  const signedBy = signingKey;
   try {
+    const signer = await signedBy?.unlock($('passphrase').value);
     const blocks = [];
     let parts = [];
     let size = 0;
-    for await (const part of encrypt(key, file.name, file.size, read(file))) {
+    for await (const part of encrypt(key, file.name, file.size, read(file), signer)) {
       parts.push(part);
       size += part.length;
       if (size >= BLOCK) {
@@ -115,7 +189,7 @@ $('encrypt').addEventListener('click', async () => {
     link.download = `${file.name}.pgp`;
     link.textContent = `Save ${file.name}.pgp`;
     $('done').hidden = false;
-    $('status').textContent = `Encrypted with ${key.description}. Save the file, then upload it on the drop box page.`;
+    $('status').textContent = `Encrypted with ${key.description}, ${signedBy ? `signed by ${signedBy.name}` : 'not signed'}. Save the file, then upload it on the drop box page.`;
   } catch (e) {
     $('status').textContent = '';
     $('problem').textContent = `Not encrypted: ${e.message}`;

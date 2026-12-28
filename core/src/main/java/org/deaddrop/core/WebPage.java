@@ -16,6 +16,10 @@ final class WebPage {
         + "button{font:inherit;padding:.6rem 1.2rem;border-radius:.4rem;border:1px solid var(--line);cursor:pointer}"
         + "p{margin:.5rem 0}";
 
+    private static final String SIGNED_ONLY = "<p><strong>This drop box accepts only signed files from approved senders."
+        + "</strong> Sign your file while you encrypt it. If you are new here, create a signing key and give its public"
+        + " key to the owner first, never the private key.</p>";
+
     private WebPage() {
     }
 
@@ -27,6 +31,7 @@ final class WebPage {
         html.append("<h1>").append(escape(settings.title)).append("</h1>")
             .append("<p>Encrypt your file to <strong>one</strong> of the public keys below, then upload the encrypted")
             .append(" file. Anything else is rejected and erased.</p>")
+            .append(settings.requireSignature ? SIGNED_ONLY : "")
             .append("<h2>1. Choose a public key</h2><p>Use the first key your OpenPGP software supports. Check the")
             .append(" fingerprint with the owner through another channel.</p>");
         for (DropKey key : keys) {
@@ -52,7 +57,7 @@ final class WebPage {
             return;
         }
         html.append("<h2>2. Encrypt your file</h2><p>Use your own OpenPGP software, or one of these programs. They work")
-            .append(" offline.</p><section class=key>");
+            .append(" offline, and can sign your file too.</p><section class=key>");
         for (SenderApps.App app : apps) {
             html.append("<p><a href=\"").append(base).append("/apps/").append(app.name).append("\">")
                 .append(app.name).append("</a> (").append(size(app.size)).append(")<br>").append(escape(app.title()))

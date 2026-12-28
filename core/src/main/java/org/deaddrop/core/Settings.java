@@ -30,6 +30,8 @@ public final class Settings {
     public String passwordHash = "";
     /** Lets visitors download the encryption apps from the page. */
     public boolean offerApps = true;
+    /** Accepts only files signed by one of the {@link ApprovedSenders}. */
+    public boolean requireSignature;
     public int maxUploadMb = 512;
     public int maxDecryptedMb = 2048;
     /** Desktop: a path. Android: a document tree URI. */
@@ -133,6 +135,7 @@ public final class Settings {
         s.outputFolder = p.getProperty("outputFolder", s.outputFolder);
         s.offerApps = Boolean.parseBoolean(p.getProperty("offerApps", "" + s.offerApps));
         try {
+            s.requireSignature = isTrue(p.getProperty("requireSignature", "false"));
             s.startMode = StartMode.valueOf(p.getProperty("startMode", s.startMode.name()));
             s.port = Integer.parseInt(p.getProperty("port", "" + s.port));
             s.maxUploadMb = Integer.parseInt(p.getProperty("maxUploadMb", "" + s.maxUploadMb));
@@ -142,6 +145,14 @@ public final class Settings {
             throw new IOException("Settings file is damaged: " + e.getMessage(), e);
         }
         return s;
+    }
+
+    /** Strict, because taking a typing mistake for "false" could open the drop box to everyone. */
+    private static boolean isTrue(String value) {
+        if (!value.equals("true") && !value.equals("false")) {
+            throw new IllegalArgumentException("requireSignature must be true or false");
+        }
+        return value.equals("true");
     }
 
     public void save(File file) throws IOException {
@@ -156,6 +167,7 @@ public final class Settings {
         p.setProperty("username", username);
         p.setProperty("passwordHash", passwordHash);
         p.setProperty("offerApps", "" + offerApps);
+        p.setProperty("requireSignature", "" + requireSignature);
         p.setProperty("maxUploadMb", "" + maxUploadMb);
         p.setProperty("maxDecryptedMb", "" + maxDecryptedMb);
         p.setProperty("outputFolder", outputFolder);

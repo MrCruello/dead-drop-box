@@ -10,13 +10,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import org.deaddrop.core.Encryptor;
+import org.deaddrop.core.Signer;
 
 final class FileEncryptor {
     private FileEncryptor() {
     }
 
-    /** Never overwrites, and leaves nothing behind when it fails. */
-    static void encrypt(Path file, Path out, Encryptor.Recipient recipient) throws IOException {
+    /**
+     * Never overwrites, and leaves nothing behind when it fails.
+     *
+     * @param signer or null
+     */
+    static void encrypt(Path file, Path out, Encryptor.Recipient recipient, Signer signer) throws IOException {
         if (!Files.isRegularFile(file)) {
             throw new IOException("There is no file " + file);
         }
@@ -30,7 +35,7 @@ final class FileEncryptor {
             boolean complete = false;
             try {
                 try (OutputStream target = new BufferedOutputStream(created)) {
-                    Encryptor.encrypt(in, file.getFileName().toString(), recipient, target);
+                    Encryptor.encrypt(in, file.getFileName().toString(), recipient, signer, target);
                 }
                 complete = true;
             } finally {

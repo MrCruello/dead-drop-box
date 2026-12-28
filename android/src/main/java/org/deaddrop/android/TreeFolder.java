@@ -3,6 +3,7 @@ package org.deaddrop.android;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.UriPermission;
+import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import java.io.File;
@@ -40,8 +41,38 @@ final class TreeFolder implements OutputFolder {
         return false;
     }
 
+    /** Finds or creates it. Android would answer a second creation with a folder named "Alice (1)". */
+    private Uri subfolder(String name) throws IOException {
+        synchronized (TreeFolder.class) {
+            return findOrCreate(name);
+        }
+    }
+
+    private Uri findOrCreate(String name) throws IOException {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        try (Cursor c = resolver.query(children, new String[] {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null)) {
+            if (c == null) {
+                throw new IOException("The chosen folder is not available");
+            }
+            while (c.moveToNext()) {
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2)) && name.equalsIgnoreCase(c.getString(1))) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0));
+                }
+            }
+            Uri created = DocumentsContract.createDocument(resolver, folder, DocumentsContract.Document.MIME_TYPE_DIR, name);
+            if (created == null) {
+                throw new IOException("The chosen folder refused a folder for " + name);
+            }
+            return created;
+        } catch (FileNotFoundException | RuntimeException e) {
+            throw new IOException("The chosen folder is not available: " + e.getMessage(), e);
+        }
+    }
+
     @Override
-    public String save(File verified, String safeName) throws IOException {
+    public String save(File verified, String sender, String safeName) throws IOException {
+        Uri folder = sender == null ? this.folder : subfolder(sender);
         Uri target;
         try {
             // The generic type keeps the provider from appending an extension of its own.

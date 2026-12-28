@@ -1,7 +1,7 @@
 # Dead drop
 
 A small HTTP drop box for Android, Windows, Linux and macOS. It publishes its OpenPGP public keys on a web page and
-accepts only files encrypted to one of them. Accepted files are decrypted into a folder you choose. Everything else is
+accepts only files encrypted to one of them and, if you want, only those signed by senders you approved. Accepted files are decrypted into a folder you choose. Everything else is
 rejected and erased.
 
 It speaks plain HTTP on purpose and is meant to run **behind a gateway of your choice**, such as nginx, Caddy, a
@@ -88,7 +88,8 @@ HiddenServicePort 80 127.0.0.1:8080
 
 ## Sending a file
 
-Senders do not need the whole program. **Dead Drop Encrypt** only encrypts a file for a drop box. It has no server and
+Senders do not need the whole program. **Dead Drop Encrypt** only encrypts a file for a drop box, and
+signs it if needed. It has no server and
 never uses the network:
 
 The drop box page offers all four for download, and they are on the Releases page:
@@ -101,8 +102,9 @@ The drop box page offers all four for download, and they are on the Releases pag
 Paste or load the public key, compare the fingerprint with the owner, choose the file, and upload the resulting `.pgp`
 file on the drop box page.
 
-The browser page is convenient, but has two limits. Its small OpenPGP encryptor is new and has not been independently
-audited, while the other apps use Bouncy Castle. And as with any program, a tampered copy could reveal your files. If
+The browser page is convenient, but has two limits. Its small OpenPGP code is new and has not been independently
+audited, while the other apps use Bouncy Castle. And as with any program, a tampered copy could reveal your files or your signing
+key. If
 the drop box has neither HTTPS nor Tor, get the apps from the Releases page, or compare their SHA-256 with `SHA256SUMS`
 there. A checksum shown by the drop box itself proves nothing if someone can change the page.
 
@@ -125,14 +127,60 @@ gpg --import 3.asc && gpg -r "Dead drop box" -e report.pdf
 
 GnuPG 2.4 needs key 3 and cannot read the combined `all.asc`.
 
+## Only signed files from approved senders
+
+By default anyone who can reach the page can send files. You can instead accept only files that are encrypted **and**
+signed by someone on your list. Unsigned files, and files signed by anyone else, are then rejected and erased.
+
+**Senders, once:** in Dead Drop Encrypt, choose *Create a signing key*, enter a name and a passphrase, and save the two
+files. Give the *public key* file to the owner. Keep the *private signing key* file and its passphrase: without them you
+need a new key, and the owner has to approve it.
+
+**Owner, once per sender:** open *Approved senders* and add the public key. Compare the fingerprint with the sender
+through another channel. Then switch on *Accept only signed files from approved senders* in Settings.
+
+**Senders, for every file:** load the private signing key, enter the passphrase, and encrypt.
+
+The log names the sender of every file, and each sender's files go into a folder with the name you gave them. The page
+tells visitors that a signature is needed, but never who is approved. Changes to the list apply to the next upload.
+
+The same with commands:
+
+```
+java -jar deaddrop-encrypt.jar --new-key Alice                                            # sender, once
+java -jar deaddrop.jar senders add "Alice public key.asc" Alice                           # owner, once
+java -jar deaddrop.jar config requireSignature=true                                       # owner, once
+java -jar deaddrop-encrypt.jar --sign "Alice private signing key.asc" key.asc report.pdf  # sender, every file
+```
+
+New keys use ML-DSA-87+Ed448, which is post-quantum. Existing OpenPGP keys can be approved too: ML-DSA, SLH-DSA, Ed25519,
+Ed448, ECDSA, and RSA from 2048 bits, with SHA-2 or SHA-3. The Android, Windows and Java apps can also sign with such
+keys; the browser page only with keys made by Dead Drop Encrypt. With other programs:
+
+```
+gpg -r "Dead drop box" -u alice@example.org --sign --encrypt report.pdf
+rsop encrypt --sign-with alice-private.asc 1.asc < report.pdf > report.pdf.pgp
+```
+
+What a signature does not do:
+
+- It covers the content, not the file name.
+- Someone who intercepts an encrypted upload can send the same upload again, and it arrives twice. HTTPS or Tor on the
+  gateway prevents the interception.
+- It says who signed a file, not that the file is harmless.
+- Files encrypted with other programs may not name the drop box they were signed for. Whoever receives such a file could
+  pass it on to you with the original signature. Dead Drop Encrypt always names the drop box, which rules this out.
+
 ## What is accepted
 
 - OpenPGP messages, binary or armored, encrypted to one of the three keys, with integrity protection
 - One file per upload, within the size limits in Settings
+- If you switched that on: only with a valid signature from an approved sender
 
 The first bytes are checked while the upload is still running, so wrong files are refused early. A file appears in your
-folder only after the whole message has been decrypted and its integrity verified. Existing files are never overwritten.
-Senders' signatures are not checked: the drop box does not know its senders, so **treat received files as untrusted**.
+folder only after the whole message has been decrypted and its integrity, and the signature if required, verified.
+Existing files are never overwritten. Unless you accept only approved senders, signatures are ignored and anyone may have
+sent a file, so **treat received files as untrusted**.
 
 "Erased" means deleted. Flash storage can keep old blocks, and no program can rule that out.
 
@@ -153,8 +201,8 @@ Needs JDK 21, plus the Android SDK (`ANDROID_HOME`) for the Android apps and Nod
 ```
 (cd encrypt-web && npm ci && npm test && npm run build) # encrypt-web/build/DeadDropEncrypt.html
 ./gradlew test appJar assembleDebug                     # the jars are in desktop/build/app and encrypt-desktop/build/app
-packaging/windows/build.sh 1.2.0 encrypt                # needs mingw-w64 and zip on Linux
-packaging/windows/build.sh 1.2.0 server                 # also needs nsis
+packaging/windows/build.sh 1.3.0 encrypt                # needs mingw-w64 and zip on Linux
+packaging/windows/build.sh 1.3.0 server                 # also needs nsis
 ```
 
 A drop box built this way offers no encryption apps. To pack them in, put the four files under their release names into

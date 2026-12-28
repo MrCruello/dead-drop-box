@@ -10,6 +10,7 @@ import { ml_kem1024, ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { concat, number, random, text } from './bytes.js';
 import { ECDH, MLKEM1024_X448 } from './keys.js';
 import { ocb } from './ocb.js';
+import { packet, packetHeader } from './packets.js';
 
 const AES_256 = 9;
 const OCB = 2;
@@ -19,12 +20,6 @@ export const CHUNK = 2 ** (CHUNK_BITS + 6);
 /** Some OpenPGP programs read packet lengths as signed 32-bit numbers. */
 const MAX_PACKET = 2 ** 31 - 1;
 const MAX_NAME = 150;
-
-const packet = (tag, ...body) => {
-  const length = body.reduce((n, part) => n + part.length, 0);
-  return concat(packetHeader(tag, length), ...body);
-};
-const packetHeader = (tag, length) => concat([0xc0 | tag, 0xff], number(length, 4));
 
 function ephemeral(curve, theirs) {
   const secret = random(curve === x448 ? 56 : 32);
@@ -101,7 +96,7 @@ async function* seipdV2(sessionKey, header, source, size) {
   const info = new Uint8Array([0xc0 | 18, 2, AES_256, OCB, CHUNK_BITS]);
   const salt = random(32);
   const derived = hkdf(sha256, sessionKey, salt, info, 32 + 7);
-  const encrypt = ocb(derived.subarray(0, 32));
+  const { encrypt } = ocb(derived.subarray(0, 32));
   const nonce = (index) => concat(derived.subarray(32), number(index, 8));
   const total = header.length + size;
   const chunks = Math.ceil(total / CHUNK);
@@ -139,24 +134,29 @@ async function* seipdV1(sessionKey, header, source, size) {
  * Yields the encrypted message in parts.
  * @param key one of the results of readKeys
  * @param source async iterable of Uint8Array with exactly `size` octets in total
+ * @param signer result of unlock, signs the file inside the encryption; optional
  */
-export async function* encrypt(key, name, size, source) {
-  const header = literalHeader(name, size);
-  if (size + size / 4096 + 1024 > MAX_PACKET) throw new Error('This page can encrypt files up to 2 GB. Use another Dead Drop app');
+export async function* encrypt(key, name, size, source, signer) {
+  const signature = signer?.start(key.primary);
+  const header = concat(signature?.announcement ?? [], literalHeader(name, size));
+  const signatureSize = signature?.size ?? 0;
+  if (size + size / 4096 + 8192 > MAX_PACKET) throw new Error('This page can encrypt files up to 2 GB. Use another Dead Drop app');
   async function* counted() {
     let seen = 0;
     for await (const data of source) {
       seen += data.length;
+      signature?.update(data);
       yield data;
     }
     if (seen !== size) throw new Error('The file changed while it was being read');
+    if (signature) yield signature.finish();
   }
   const sessionKey = random(32);
   if (key.version === 6) {
     yield pkeskV6(key, sessionKey);
-    yield* seipdV2(sessionKey, header, counted(), size);
+    yield* seipdV2(sessionKey, header, counted(), size + signatureSize);
   } else {
     yield pkeskV3(key, sessionKey);
-    yield* seipdV1(sessionKey, header, counted(), size);
+    yield* seipdV1(sessionKey, header, counted(), size + signatureSize);
   }
 }

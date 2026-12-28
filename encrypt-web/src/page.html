@@ -11,7 +11,7 @@
 <body>
 <main>
 <h1>Dead Drop Encrypt</h1>
-<p>Encrypts a file for a drop box, on this device. This page works offline and never sends anything.</p>
+<p>Encrypts a file for a drop box, and signs it if needed, on this device. This page works offline and never sends anything.</p>
 <noscript><p class="problem">This page needs JavaScript.</p></noscript>
 
 <h2>1. Public key</h2>
@@ -31,13 +31,46 @@
 <h2>2. File</h2>
 <label for="file">File to encrypt</label>
 <input id="file" type="file">
+
+<h2>3. Signature, only if the drop box asks for it</h2>
+<label for="sign-file">Your private signing key</label>
+<input id="sign-file" type="file" aria-describedby="sign-problem">
+<p id="sign-problem" class="problem" role="alert"></p>
+<div id="sign-details" hidden>
+<p id="sign-owner"></p>
+<label for="passphrase">Passphrase of this key</label>
+<input id="passphrase" type="password" autocomplete="off">
+<button id="sign-off" class="quiet" type="button">Do not sign</button>
+</div>
+<details id="create">
+<summary>Create a signing key</summary>
+<p>You need this once. Give the public key to the owner of the drop box, who then approves you.</p>
+<label for="new-name">Your name, visible to everyone who gets your public key</label>
+<input id="new-name" type="text" autocomplete="off" maxlength="100">
+<label for="new-passphrase">Passphrase, at least 8 characters. Several random words are best.</label>
+<input id="new-passphrase" type="password" autocomplete="off">
+<label for="new-repeat">Repeat the passphrase</label>
+<input id="new-repeat" type="password" autocomplete="off">
+<button id="create-key" type="button">Create key</button>
+<p id="create-status" role="status"></p>
+<p id="create-problem" class="problem" role="alert"></p>
+<div id="created" hidden>
+<p><strong>Save both files now.</strong> This page forgets them when you close it.</p>
+<p><a id="save-private"></a></p>
+<p>Keep this file and its passphrase to yourself. Without them you need a new key.</p>
+<p><a id="save-public"></a></p>
+<p>Give this file to the owner of the drop box, who will compare this fingerprint with you:</p>
+<output id="new-fingerprint"></output>
+</div>
+</details>
+
 <button id="encrypt" type="button" disabled>Encrypt</button>
 <p id="status" role="status"></p>
 <p id="problem" class="problem" role="alert"></p>
 <p id="done" hidden><a id="save"></a></p>
 
 <footer>
-<p>Get this page only from a source you trust: a tampered copy could reveal your files. Its small OpenPGP encryptor has
+<p>Get this page only from a source you trust: a tampered copy could reveal your files or your signing key. Its small OpenPGP code has
 not been independently audited. Version {{VERSION}}.</p>
 <details><summary>Licenses</summary><pre>{{LICENSES}}</pre></details>
 </footer>

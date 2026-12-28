@@ -20,6 +20,7 @@ public final class DropBox implements AutoCloseable {
     private final OutputFolder output;
     private final DropListener listener;
     private final File tempDir;
+    private final ApprovedSenders senders;
     private final FileChannel lockChannel;
     private final List<DropKey> keys;
     private final DropServer server;
@@ -30,6 +31,7 @@ public final class DropBox implements AutoCloseable {
         this.output = output;
         this.listener = listener;
         prepare(dataDir);
+        senders = new ApprovedSenders(dataDir);
         lockChannel = FileChannel.open(new File(dataDir, "running.lock").toPath(),
             StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         boolean started = false;
@@ -122,10 +124,12 @@ public final class DropBox implements AutoCloseable {
             clear = File.createTempFile("clear", ".tmp", tempDir);
             Decryptor.Result result;
             try (OutputStream out = new BufferedOutputStream(new SpaceGuard(new FileOutputStream(clear)))) {
-                result = new Decryptor(keys).decrypt(upload, out, settings.maxDecryptedMb * 1024L * 1024);
+                result = new Decryptor(keys, settings.requireSignature ? senders.list() : null)
+                    .decrypt(upload, out, settings.maxDecryptedMb * 1024L * 1024);
             }
-            String name = output.save(clear, SafeName.choose(result.fileName, uploadName));
-            listener.onEvent("Received " + name + " (" + result.size + " bytes, key " + result.kind.id + ")");
+            String name = output.save(clear, result.sender, SafeName.choose(result.fileName, uploadName));
+            listener.onEvent("Received " + name + " (" + result.size + " bytes, key " + result.kind.id + ")"
+                + (result.sender == null ? "" : ", signed by " + result.sender));
         } finally {
             Files.deleteIfExists(upload.toPath());
             if (clear != null) {

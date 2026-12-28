@@ -232,14 +232,14 @@ jobs:
             - **Windows 10 and 11, 64-bit:** `DeadDrop-Setup.exe`, or `DeadDrop-portable.zip` without installing. They have no Windows certificate, so SmartScreen warns.
             - **Linux and other systems with Java 17 or newer:** `deaddrop.jar`
 
-            **Dead Drop Encrypt**, only to encrypt files for a drop box. It never uses the network:
+            **Dead Drop Encrypt**, only to encrypt files for a drop box, and to sign them if its owner asks for that. It never uses the network:
 
             - **Any modern browser:** `DeadDropEncrypt.html`; save it and open it, also offline
             - **Android 8 or newer:** `DeadDropEncrypt.apk`
             - **Windows 10 and 11, 64-bit:** `DeadDropEncrypt-portable.zip`
             - **Java 17 or newer:** `deaddrop-encrypt.jar`
 
-            The browser page contains a new, small OpenPGP encryptor that has not been independently audited. The other apps use Bouncy Castle.
+            The browser page contains a new, small OpenPGP program that has not been independently audited. The other apps use Bouncy Castle.
 
             Tested automatically on Windows and Linux. macOS, real Android devices, Firefox and Safari are not tested yet.
         run: gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "Dead drop $VERSION" --target "$GITHUB_SHA" --generate-notes --notes "$NOTES"

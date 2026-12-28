@@ -21,7 +21,16 @@ final class DiskFolder implements OutputFolder {
     }
 
     @Override
-    public String save(File verified, String safeName) throws IOException {
+    public String save(File verified, String sender, String safeName) throws IOException {
+        Path folder = this.folder;
+        if (sender != null) {
+            folder = folder.resolve(sender);
+            try {
+                Files.createDirectories(folder);
+            } catch (FileAlreadyExistsException e) {
+                throw new IOException("There is a file in the place of the folder " + folder, e);
+            }
+        }
         Path partial = Files.createTempFile(folder, ".incoming-", ".part");
         try {
             Files.copy(verified.toPath(), partial, StandardCopyOption.REPLACE_EXISTING);

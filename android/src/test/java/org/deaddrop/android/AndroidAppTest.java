@@ -5,14 +5,23 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ProviderInfo;
+import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
 import android.widget.EditText;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.io.File;
 import org.deaddrop.android.sender.EncryptActivity;
 import org.deaddrop.core.SecretProtector;
 import org.deaddrop.core.Settings;
+import org.deaddrop.core.SigningKey;
 import org.deaddrop.core.StartMode;
 import org.junit.Before;
 import org.junit.Test;
@@ -150,5 +159,180 @@ public class AndroidAppTest {
         String tree = "content://com.android.externalstorage.documents/tree/primary%3ADrop";
         assertFalse(TreeFolder.canWrite(app.getContentResolver(), Uri.parse(tree)));
         assertThrows(java.io.IOException.class, () -> new TreeFolder(app, tree));
+    }
+
+    // ---- Approved senders
+
+    private static android.app.AlertDialog dialog() {
+        shadowOf(Looper.getMainLooper()).idle();
+        return (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+    }
+
+    private static void confirm(android.app.AlertDialog dialog, String name) {
+        ((EditText) dialog.findViewById(R.id.sender_name)).setText(name);
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+    }
+
+    private void saveRequireSignature(boolean on) throws Exception {
+        SettingsActivity activity = Robolectric.setupActivity(SettingsActivity.class);
+        ((Switch) activity.findViewById(R.id.require_signature)).setChecked(on);
+        activity.findViewById(R.id.save).performClick();
+        for (int i = 0; i < 200 && org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == null; i++) {
+            Thread.sleep(25);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+    }
+
+    @Test
+    public void sendersAreApprovedRenamedAndRemoved() throws Exception {
+        saveRequireSignature(true);
+        assertFalse("nobody is approved yet", app.settings().requireSignature);
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("Approve at least one"));
+        org.robolectric.shadows.ShadowToast.reset();
+
+        SigningKey.Created alice = SigningKey.create("Alice <a@example.org>", "12345678".toCharArray());
+        SigningKey.Created bob = SigningKey.create("Bob", "12345678".toCharArray());
+        SendersActivity activity = Robolectric.setupActivity(SendersActivity.class);
+        type(activity, R.id.sender_key, alice.privateKey);
+        activity.findViewById(R.id.check_sender).performClick();
+        assertTrue(text(activity, R.id.sender_problem).contains("private key"));
+        assertTrue(app.senders().list().isEmpty());
+
+        type(activity, R.id.sender_key, alice.publicKey);
+        activity.findViewById(R.id.check_sender).performClick();
+        android.app.AlertDialog question = dialog();
+        assertTrue(shadowOf(question).getMessage().toString().contains(alice.fingerprint));
+        assertEquals("Alice", ((EditText) question.findViewById(R.id.sender_name)).getText().toString());
+        assertTrue("not before the question is answered", app.senders().list().isEmpty());
+        question.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        assertFalse(question.isShowing());
+
+        type(activity, R.id.sender_key, bob.publicKey);
+        activity.findViewById(R.id.check_sender).performClick();
+        question = dialog();
+        confirm(question, "alice");
+        assertTrue("the name is taken", question.isShowing());
+        confirm(question, "Bob");
+        assertEquals(2, app.senders().list().size());
+
+        saveRequireSignature(true);
+        assertTrue(app.settings().requireSignature);
+        android.view.ViewGroup list = activity.findViewById(R.id.senders_list);
+        list.getChildAt(1).findViewById(R.id.rename_sender).performClick();
+        confirm(dialog(), "Robert");
+        assertEquals("Robert", ((TextView) list.getChildAt(1).findViewById(R.id.sender_name)).getText().toString());
+        list.getChildAt(0).findViewById(R.id.remove_sender).performClick();
+        assertEquals(2, app.senders().list().size());
+        dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, app.senders().list().size());
+        assertEquals("Robert", app.senders().list().get(0).name);
+        assertEquals(app.getString(R.string.only_approved), text(activity, R.id.senders_state));
+    }
+
+    /** Behaves like Android's own storage provider: a taken name gets a number. */
+    public static final class Storage extends android.content.ContentProvider {
+        static File root;
+
+        private static File at(Uri document) {
+            String id = document.getPath().contains("/document/") ? DocumentsContract.getDocumentId(document)
+                : DocumentsContract.getTreeDocumentId(document);
+            return new File(root, id.substring("primary:Drop".length()));
+        }
+
+        private static String id(File file) {
+            return "primary:Drop" + file.getPath().substring(root.getPath().length());
+        }
+
+        @Override
+        public boolean onCreate() {
+            return true;
+        }
+
+        @Override
+        public Cursor query(Uri uri, String[] projection, String where, String[] values, String order) {
+            MatrixCursor cursor = new MatrixCursor(projection);
+            boolean children = uri.getPath().endsWith("/children");
+            for (File file : children ? at(uri).listFiles() : new File[] {at(uri)}) {
+                Object[] row = new Object[projection.length];
+                for (int i = 0; i < row.length; i++) {
+                    row[i] = projection[i].equals(Document.COLUMN_DOCUMENT_ID) ? id(file)
+                        : projection[i].equals(Document.COLUMN_DISPLAY_NAME) ? file.getName()
+                        : file.isDirectory() ? Document.MIME_TYPE_DIR : "application/octet-stream";
+                }
+                cursor.addRow(row);
+            }
+            return cursor;
+        }
+
+        @Override
+        public Bundle call(String method, String argument, Bundle extras) {
+            assertEquals("android:createDocument", method);
+            Uri parent = extras.getParcelable("uri");
+            String name = extras.getString(Document.COLUMN_DISPLAY_NAME);
+            File file = new File(at(parent), name);
+            for (int n = 1; file.exists(); n++) {
+                file = new File(at(parent), name + " (" + n + ")");
+            }
+            try {
+                assertTrue(Document.MIME_TYPE_DIR.equals(extras.getString(Document.COLUMN_MIME_TYPE))
+                    ? file.mkdir() : file.createNewFile());
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            Bundle result = new Bundle();
+            result.putParcelable("uri", DocumentsContract.buildDocumentUriUsingTree(parent, id(file)));
+            return result;
+        }
+
+        @Override
+        public ParcelFileDescriptor openFile(Uri uri, String mode) throws java.io.FileNotFoundException {
+            return ParcelFileDescriptor.open(at(uri), ParcelFileDescriptor.parseMode(mode));
+        }
+
+        @Override
+        public String getType(Uri uri) {
+            return null;
+        }
+
+        @Override
+        public Uri insert(Uri uri, android.content.ContentValues values) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int delete(Uri uri, String where, String[] values) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int update(Uri uri, android.content.ContentValues values, String where, String[] arguments) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @Test
+    public void everySenderGetsTheirOwnFolder() throws Exception {
+        Storage.root = java.nio.file.Files.createTempDirectory("tree").toFile();
+        String authority = "com.android.externalstorage.documents";
+        ProviderInfo info = new ProviderInfo();
+        info.authority = authority;
+        Robolectric.buildContentProvider(Storage.class).create(info);
+        Uri tree = Uri.parse("content://" + authority + "/tree/primary%3ADrop");
+        app.getContentResolver().takePersistableUriPermission(tree,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        File clear = File.createTempFile("clear", ".tmp");
+        java.nio.file.Files.write(clear.toPath(), "hello".getBytes());
+
+        TreeFolder folder = new TreeFolder(app, tree.toString());
+        assertEquals("a.txt", folder.save(clear, "Zo\u00eb", "a.txt"));
+        assertEquals("b.txt", folder.save(clear, "Zo\u00eb", "b.txt"));
+        assertEquals("b.txt", folder.save(clear, "Bob", "b.txt"));
+        assertEquals("a.txt", folder.save(clear, null, "a.txt"));
+        String[] top = Storage.root.list();
+        java.util.Arrays.sort(top);
+        assertArrayEquals(new String[] {"Bob", "Zo\u00eb", "a.txt"}, top);
+        assertEquals(2, new File(Storage.root, "Zo\u00eb").list().length);
+        assertEquals("hello", new String(java.nio.file.Files.readAllBytes(new File(Storage.root, "Bob/b.txt").toPath())));
     }
 }

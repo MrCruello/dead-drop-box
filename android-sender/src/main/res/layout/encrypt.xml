@@ -21,6 +21,21 @@
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp"
                 android:text="@string/compare" />
         </LinearLayout>
+        <TextView style="@style/Label" android:text="@string/signature" android:accessibilityHeading="true" />
+        <TextView android:id="@+id/sign_owner" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/not_signing" android:accessibilityLiveRegion="polite" />
+        <Button android:id="@+id/load_sign_key" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/load_sign_key" />
+        <LinearLayout android:id="@+id/sign_details" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone">
+            <TextView style="@style/Label" android:labelFor="@+id/passphrase" android:text="@string/passphrase" />
+            <EditText android:id="@+id/passphrase" style="@style/Field" android:importantForAutofill="no"
+                android:inputType="textPassword" android:saveEnabled="false" />
+            <Button android:id="@+id/sign_off" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/sign_off" />
+        </LinearLayout>
+        <Button android:id="@+id/new_sign_key" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp" android:text="@string/new_sign_key" />
         <Button android:id="@+id/choose_encrypt" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/choose_encrypt" />
         <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"

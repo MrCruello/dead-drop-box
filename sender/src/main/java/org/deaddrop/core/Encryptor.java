@@ -20,6 +20,7 @@ import org.bouncycastle.openpgp.PGPLiteralData;
 import org.bouncycastle.openpgp.PGPLiteralDataGenerator;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
+import org.bouncycastle.openpgp.PGPSignatureGenerator;
 import org.bouncycastle.openpgp.api.OpenPGPCertificate;
 import org.bouncycastle.openpgp.api.bc.BcOpenPGPImplementation;
 import org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator;
@@ -32,11 +33,13 @@ public final class Encryptor {
     public static final class Recipient {
         public final String fingerprint;
         public final String description;
+        final PGPPublicKey primaryKey;
         final PGPPublicKey encryptionKey;
 
-        Recipient(String fingerprint, String description, PGPPublicKey encryptionKey) {
+        Recipient(String fingerprint, String description, PGPPublicKey primaryKey, PGPPublicKey encryptionKey) {
             this.fingerprint = fingerprint;
             this.description = description;
+            this.primaryKey = primaryKey;
             this.encryptionKey = encryptionKey;
         }
 
@@ -66,7 +69,7 @@ public final class Encryptor {
                 if (!usable.isEmpty()) {
                     PGPPublicKey key = usable.get(0).getPGPPublicKey();
                     found.add(new Recipient(Fingerprint.group(certificate.getFingerprint()),
-                        describe(key.getAlgorithm()), key));
+                        describe(key.getAlgorithm()), certificate.getPrimaryKey().getPGPPublicKey(), key));
                 }
             } catch (RuntimeException e) {
                 throw new IOException("Unreadable public key: " + e.getMessage(), e);
@@ -98,7 +101,14 @@ public final class Encryptor {
         }
     }
 
+    /** Encrypts without a signature. */
     public static void encrypt(InputStream in, String fileName, Recipient recipient, OutputStream out)
+        throws IOException {
+        encrypt(in, fileName, recipient, null, out);
+    }
+
+    /** @param signer signs the file inside the encryption, or null */
+    public static void encrypt(InputStream in, String fileName, Recipient recipient, Signer signer, OutputStream out)
         throws IOException {
         BcPGPDataEncryptorBuilder cipher = new BcPGPDataEncryptorBuilder(SymmetricKeyAlgorithmTags.AES_256);
         if (recipient.encryptionKey.getVersion() == 6) {
@@ -109,11 +119,22 @@ public final class Encryptor {
         PGPEncryptedDataGenerator generator = new PGPEncryptedDataGenerator(cipher);
         generator.addMethod(new BcPublicKeyKeyEncryptionMethodGenerator(recipient.encryptionKey));
         byte[] buffer = new byte[64 * 1024];
-        try (OutputStream encrypted = generator.open(out, new byte[64 * 1024]);
-             OutputStream literal = new PGPLiteralDataGenerator().open(encrypted, PGPLiteralData.BINARY,
-                 SafeName.choose(fileName, null), PGPLiteralData.NOW, new byte[64 * 1024])) {
-            for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
-                literal.write(buffer, 0, n);
+        try (OutputStream encrypted = generator.open(out, new byte[64 * 1024])) {
+            PGPSignatureGenerator signature = signer == null ? null : signer.start(recipient.primaryKey);
+            if (signature != null) {
+                signature.generateOnePassVersion(false).encode(encrypted);
+            }
+            try (OutputStream literal = new PGPLiteralDataGenerator().open(encrypted, PGPLiteralData.BINARY,
+                SafeName.choose(fileName, null), PGPLiteralData.NOW, new byte[64 * 1024])) {
+                for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
+                    literal.write(buffer, 0, n);
+                    if (signature != null) {
+                        signature.update(buffer, 0, n);
+                    }
+                }
+            }
+            if (signature != null) {
+                signature.generate().encode(encrypted);
             }
         } catch (PGPException e) {
             throw new IOException("Encryption failed: " + e.getMessage(), e);

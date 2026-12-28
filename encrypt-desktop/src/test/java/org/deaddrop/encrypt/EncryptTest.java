@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -13,6 +16,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
+import org.deaddrop.core.ApprovedSenders;
 import org.deaddrop.core.Decryptor;
 import org.deaddrop.core.DropKey;
 import org.deaddrop.core.KeyVault;
@@ -42,9 +46,12 @@ class EncryptTest {
         }).loadOrCreate("Dead drop box", m -> { });
     }
 
+    /** Null accepts everyone. */
+    private List<ApprovedSenders.Sender> senders;
+
     private Decryptor.Result decrypt(File message, byte[] expected) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Decryptor.Result result = new Decryptor(keys).decrypt(message, out, 1_000_000);
+        Decryptor.Result result = new Decryptor(keys, senders).decrypt(message, out, 1_000_000);
         assertArrayEquals(expected, out.toByteArray());
         return result;
     }
@@ -76,6 +83,46 @@ class EncryptTest {
         assertFalse(Files.exists(dir.resolve("missing.pgp")));
         assertFalse(Files.exists(dir.resolve("b")));
         assertEquals(2, Main.run(new String[] {"one"}));
+    }
+
+    private static int run(String input, String... args) {
+        InputStream before = System.in;
+        System.setIn(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)));
+        try {
+            return Main.run(args);
+        } finally {
+            System.setIn(before);
+        }
+    }
+
+    @Test
+    void commandCreatesAKeyAndSigns() throws Exception {
+        assertEquals(0, run("correct h\u00f6rse\n", "--new-key", "Zo\u00eb / ACME", dir.toString()));
+        Path secret = dir.resolve("Zo\u00eb _ ACME private signing key.asc");
+        Path shared = dir.resolve("Zo\u00eb _ ACME public key.asc");
+        assertFalse(Files.readString(shared).contains("PRIVATE"));
+        if (Files.getFileStore(secret).supportsFileAttributeView("posix")) {
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(secret)));
+        }
+        String before = Files.readString(secret);
+        assertEquals(1, run("correct h\u00f6rse", "--new-key", "Zo\u00eb / ACME", dir.toString()), "never overwrites a key");
+        assertEquals(before, Files.readString(secret));
+        assertEquals(1, run("short", "--new-key", "Bob", dir.toString()));
+        assertEquals(2, run("", "--new-key"));
+
+        String key = Files.writeString(dir.resolve("1.asc"), keys.get(0).armoredPublicKey).toString();
+        String file = Files.writeString(dir.resolve("a.txt"), "hello").toString();
+        assertEquals(1, run("wrong passphrase", "--sign", secret.toString(), key, file));
+        assertFalse(Files.exists(dir.resolve("a.txt.pgp")), "never falls back to an unsigned file");
+        assertEquals(1, run("correct h\u00f6rse", "--sign", shared.toString(), key, file));
+        assertEquals(2, run("", "--sign", secret.toString(), key));
+        assertEquals(0, run("correct h\u00f6rse", "--sign", secret.toString(), key, file));
+
+        ApprovedSenders list = new ApprovedSenders(dir.toFile());
+        list.approve(ApprovedSenders.read(Files.readString(shared)), "Zo\u00eb");
+        senders = list.list();
+        assertEquals("Zo\u00eb", decrypt(dir.resolve("a.txt.pgp").toFile(), "hello".getBytes()).sender);
     }
 
     @SuppressWarnings("unchecked")

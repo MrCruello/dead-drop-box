@@ -25,15 +25,29 @@ class DesktopTest {
         Path in = Files.writeString(dir.resolve("in"), "new");
         Path out = dir.resolve("out");
         DiskFolder folder = new DiskFolder(out);
-        assertEquals("a.txt", folder.save(in.toFile(), "a.txt"));
+        assertEquals("a.txt", folder.save(in.toFile(), null, "a.txt"));
         Files.writeString(out.resolve("a.txt"), "original");
-        assertEquals("a (2).txt", folder.save(in.toFile(), "a.txt"));
-        assertEquals("a (3).txt", folder.save(in.toFile(), "a.txt"));
+        assertEquals("a (2).txt", folder.save(in.toFile(), null, "a.txt"));
+        assertEquals("a (3).txt", folder.save(in.toFile(), null, "a.txt"));
         assertEquals("original", Files.readString(out.resolve("a.txt")));
         assertEquals("new", Files.readString(out.resolve("a (2).txt")));
         try (var files = Files.list(out)) {
             assertEquals(3, files.collect(Collectors.toList()).size());
         }
+    }
+
+    @Test
+    void everySenderGetsTheirOwnFolder() throws Exception {
+        Path in = Files.writeString(dir.resolve("in"), "new");
+        Path out = dir.resolve("out");
+        DiskFolder folder = new DiskFolder(out);
+        assertEquals("a.txt", folder.save(in.toFile(), "Zo\u00eb", "a.txt"));
+        assertEquals("a.txt", folder.save(in.toFile(), "Bob", "a.txt"));
+        assertEquals("a (2).txt", folder.save(in.toFile(), "Bob", "a.txt"));
+        assertEquals("a.txt", folder.save(in.toFile(), null, "a.txt"));
+        assertEquals("new", Files.readString(out.resolve("Zo\u00eb/a.txt")));
+        assertEquals("new", Files.readString(out.resolve("Bob/a (2).txt")));
+        assertThrows(java.io.IOException.class, () -> folder.save(in.toFile(), "a.txt", "b"), "a file is in the way");
     }
 
     private static Document parse(String xml, java.nio.charset.Charset charset) throws Exception {

@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.start_stop).setOnClickListener(v -> startOrStop());
         findViewById(R.id.open_page).setOnClickListener(v -> openPage());
         findViewById(R.id.settings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.senders).setOnClickListener(v -> startActivity(new Intent(this, SendersActivity.class)));
         findViewById(R.id.encrypt).setOnClickListener(v -> startActivity(new Intent(this, EncryptActivity.class)));
         findViewById(R.id.replace_keys).setOnClickListener(v -> replaceKeys());
         findViewById(R.id.battery).setOnClickListener(v -> allowBackground());

@@ -10,6 +10,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import org.deaddrop.core.ApprovedSenders;
 import org.deaddrop.core.DropKey;
 import org.deaddrop.core.KeyVault;
 import org.deaddrop.core.OwnerOnly;
@@ -74,6 +75,10 @@ final class App {
 
     void save(Settings settings) throws IOException {
         settings.save(Runner.settingsFile(dataDir));
+    }
+
+    ApprovedSenders senders() {
+        return new ApprovedSenders(dataDir);
     }
 
     static Path outputFolder(Settings settings) {

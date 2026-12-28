@@ -30,6 +30,7 @@ public final class DropKey {
     /** ASCII-armored public key, exactly as published. */
     public final String armoredPublicKey;
     public final String fingerprint;
+    final byte[] primaryFingerprint;
     final List<Recipient> recipients;
 
     DropKey(KeyKind kind, PGPSecretKeyRing ring) throws IOException, PGPException {
@@ -44,7 +45,8 @@ public final class DropKey {
             }
         }
         this.recipients = Collections.unmodifiableList(found);
-        this.fingerprint = Fingerprint.group(ring.getPublicKey().getFingerprint());
+        this.primaryFingerprint = ring.getPublicKey().getFingerprint();
+        this.fingerprint = Fingerprint.group(primaryFingerprint);
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ArmoredOutputStream.Builder armor = ArmoredOutputStream.builder().clearHeaders();

@@ -1,20 +1,15 @@
 // Reads OpenPGP public keys (RFC 9580, RFC 9980) of the three kinds a drop box publishes.
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { ed448 } from '@noble/curves/ed448.js';
-import { sha1 } from '@noble/hashes/legacy.js';
-import { sha256, sha384, sha512 } from '@noble/hashes/sha2.js';
-import { sha3_256, sha3_512 } from '@noble/hashes/sha3.js';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { concat, number, Reader } from './bytes.js';
+import { dearmor, group, HASHES, packets, PUBLIC_KEY, readKey, SIGNATURE, USER_ID } from './packets.js';
 
 export const MLKEM768_X25519 = 35;
 export const MLKEM1024_X448 = 36;
 export const ECDH = 18;
 
-const PUBLIC_KEY = 6;
-const USER_ID = 13;
 const SUBKEY = 14;
-const SIGNATURE = 2;
 
 const NAMES = new Map([
   [MLKEM1024_X448, 'ML-KEM-1024+X448'],
@@ -24,63 +19,9 @@ const NAMES = new Map([
 /** The strongest first. */
 const ORDER = [...NAMES.keys()];
 
-const HASHES = new Map([
-  [8, { run: sha256, salt: 16 }],
-  [9, { run: sha384, salt: 24 }],
-  [10, { run: sha512, salt: 32 }],
-  [12, { run: sha3_256, salt: 16 }],
-  [14, { run: sha3_512, salt: 32 }],
-]);
-
 const ED25519_OID = [0x2b, 0x06, 0x01, 0x04, 0x01, 0xda, 0x47, 0x0f, 0x01];
 const CURVE25519_OID = [0x2b, 0x06, 0x01, 0x04, 0x01, 0x97, 0x55, 0x01, 0x05, 0x01];
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-
-function dearmor(block) {
-  const lines = block.split(/\r?\n/).map((line) => line.trim());
-  const start = lines.indexOf('', 1);
-  // Armor headers such as "Comment:" end with an empty line. The optional checksum line starts with "=".
-  const body = lines.slice(start < 0 ? 1 : start + 1, -1).filter((line) => line && !line.startsWith('='));
-  try {
-    return Uint8Array.from(atob(body.join('')), (c) => c.charCodeAt(0));
-  } catch {
-    throw new Error('The public key text is damaged');
-  }
-}
-
-function packets(data) {
-  const reader = new Reader(data);
-  const found = [];
-  while (reader.left) {
-    const header = reader.number(1);
-    if (!(header & 0x80)) throw new Error('This is not an OpenPGP public key');
-    let tag = header & 0x3f;
-    let length;
-    if (header & 0x40) {
-      const first = reader.number(1);
-      if (first >= 224 && first < 255) throw new Error('The public key is damaged');
-      length = first < 192 ? first : first === 255 ? reader.number(4) : (first - 192) * 256 + reader.number(1) + 192;
-    } else {
-      tag >>= 2;
-      if ((header & 3) === 3) throw new Error('The public key is damaged');
-      length = reader.number(1 << (header & 3));
-    }
-    found.push({ tag, body: reader.bytes(length) });
-  }
-  return found;
-}
-
-function readKey(body) {
-  const reader = new Reader(body);
-  const version = reader.number(1);
-  if (version !== 4 && version !== 6) throw new Error(`Keys of version ${version} are not supported`);
-  const created = reader.number(4);
-  const algorithm = reader.number(1);
-  if (version === 6 && reader.number(4) !== reader.left) throw new Error('The public key is damaged');
-  const material = reader.bytes(reader.left);
-  const hashed = concat(version === 6 ? [0x9b] : [0x99], number(body.length, version === 6 ? 4 : 2), body);
-  return { version, created, algorithm, material, hashed, fingerprint: version === 6 ? sha256(hashed) : sha1(hashed) };
-}
 
 function subpackets(data) {
   const reader = new Reader(data);
@@ -89,7 +30,7 @@ function subpackets(data) {
     const first = reader.number(1);
     const length = first < 192 ? first : first === 255 ? reader.number(4) : (first - 192) * 256 + reader.number(1) + 192;
     const body = reader.bytes(length);
-    if (!body.length) throw new Error('The public key is damaged');
+    if (!body.length) throw new Error('The key is damaged');
     const type = body[0] & 0x7f;
     // Unknown critical subpackets make a signature invalid.
     if (body[0] & 0x80 && !KNOWN.has(type)) return null;
@@ -197,7 +138,7 @@ function readCertificate(data, now) {
         if (verifies(signature, primary, primary.hashed, user)) owner.push(signature);
       }
     } else if (tag === PUBLIC_KEY) {
-      throw new Error('The public key is damaged');
+      throw new Error('The key is damaged');
     }
   }
   if (!current(owner, primary.created, now)) return null;
@@ -205,7 +146,8 @@ function readCertificate(data, now) {
     const binding = current(bindings, key.created, now);
     const flags = binding?.info.get(KEY_FLAGS)?.[0] ?? 0;
     if (!revoked && flags & 0x0c && key.version === primary.version) {
-      return { ...encryptionKey(key), description: NAMES.get(key.algorithm), fingerprint: group(primary.fingerprint) };
+      return { ...encryptionKey(key), description: NAMES.get(key.algorithm), fingerprint: group(primary.fingerprint),
+        primary: { version: primary.version, fingerprint: primary.fingerprint } };
     }
   }
   return null;
@@ -234,11 +176,6 @@ function encryptionKey(key) {
   const mlkem = reader.bytes(high ? 1568 : 1184);
   reader.end();
   return { ...base, ecc, mlkem };
-}
-
-function group(fingerprint) {
-  const hex = Array.from(fingerprint, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  return hex.match(/.{4}/g).join(' ');
 }
 
 /** Reads all usable public keys in the text, the strongest first. */

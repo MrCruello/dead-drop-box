@@ -57,8 +57,9 @@ final class Fixture implements AutoCloseable {
     }
 
     Fixture start() throws IOException {
-        box = DropBox.start(data(), PLAIN, settings, (file, name) -> {
-            Files.copy(file.toPath(), output.resolve(name));
+        box = DropBox.start(data(), PLAIN, settings, (file, sender, name) -> {
+            Path folder = sender == null ? output : Files.createDirectories(output.resolve(sender));
+            Files.copy(file.toPath(), folder.resolve(name));
             return name;
         }, events::add);
         return this;

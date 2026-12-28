@@ -44,4 +44,23 @@
     <string name="number_wrong">Port and sizes must be numbers</string>
     <string name="username_change">Enter the password again to change the username</string>
     <string name="cancel">Cancel</string>
+    <string name="senders">Approved senders</string>
+    <string name="require_signature">Accept only signed files from approved senders</string>
+    <string name="require_signature_hint">Each sender\'s files go into a folder of their own.</string>
+    <string name="everyone">Files are accepted from everyone, signed or not. To accept only signed files from the people below, switch that on in Settings.</string>
+    <string name="nobody">Nobody is approved, so every file is rejected.</string>
+    <string name="only_approved">Only files signed by one of these people are accepted.</string>
+    <string name="add_sender">Add a sender</string>
+    <string name="sender_key">Public key, pasted from the sender</string>
+    <string name="check_key">Check this key</string>
+    <string name="approve_title">Approve this sender?</string>
+    <string name="approve_text">Signature: %1$s\n\nFingerprint:\n%2$s\n\nCompare the fingerprint with the sender through another channel.\n\nName, also used for the sender\'s folder:</string>
+    <string name="sender_details">%1$s\n%2$s</string>
+    <string name="approve">Approve</string>
+    <string name="sender_name">Name of this sender</string>
+    <string name="rename">Rename</string>
+    <string name="rename_one">Rename %1$s</string>
+    <string name="remove">Remove</string>
+    <string name="remove_one">Remove %1$s</string>
+    <string name="remove_text">New files signed by %1$s are then rejected while only approved senders are accepted. Received files stay where they are.</string>
 </resources>

@@ -96,10 +96,11 @@ final class MainWindow {
             error(e);
             tabs.addTab("Settings", new JScrollPane(settingsTab(new Settings())));
         }
+        tabs.addTab("Approved senders", new SendersPanel(app));
         tabs.addTab("Encrypt a file", new EncryptPanel());
         frame.setContentPane(tabs);
         frame.setIconImage(icon(64));
-        frame.setMinimumSize(new Dimension(700, 560));
+        frame.setMinimumSize(new Dimension(760, 660));
         frame.pack();
         frame.setLocationRelativeTo(null);
         boolean tray = addTrayIcon();
@@ -337,6 +338,7 @@ final class MainWindow {
         JTextField prefix = new JTextField(s.pathPrefix, 20);
         JTextField proxies = new JTextField(s.trustedProxies, 30);
         JCheckBox offer = new JCheckBox("Offer the encryption apps to senders", s.offerApps);
+        JCheckBox signed = new JCheckBox("Accept only signed files from approved senders", s.requireSignature);
         JSpinner upload = new JSpinner(new SpinnerNumberModel(s.maxUploadMb, 1, 1024 * 1024, 64));
         JSpinner decrypted = new JSpinner(new SpinnerNumberModel(s.maxDecryptedMb, 1, 1024 * 1024, 64));
         JComboBox<String> start = new JComboBox<>();
@@ -363,6 +365,7 @@ final class MainWindow {
         row(form, "Path prefix", prefix, "Only if the gateway publishes the drop box under a path such as /drop.");
         row(form, "Trusted gateways", proxies, "Addresses whose X-Forwarded-For header is believed.");
         row(form, "Downloads", offer, "Without HTTPS or Tor on the gateway, others can swap these apps for tampered ones.");
+        row(form, "Senders", signed, "Each sender's files go into a folder of their own. See \"Approved senders\".");
         row(form, "Largest upload (MB)", upload, null);
         row(form, "Largest decrypted file (MB)", decrypted, null);
         row(form, "Start automatically", start, App.isWindows()
@@ -382,6 +385,10 @@ final class MainWindow {
                 next.pathPrefix = prefix.getText();
                 next.trustedProxies = proxies.getText();
                 next.offerApps = offer.isSelected();
+                if (signed.isSelected() && !next.requireSignature) {
+                    app.senders().checkNotEmpty();
+                }
+                next.requireSignature = signed.isSelected();
                 next.maxUploadMb = (Integer) upload.getValue();
                 next.maxDecryptedMb = (Integer) decrypted.getValue();
                 char[] typed = password.getPassword();

@@ -5,11 +5,13 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -22,6 +24,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -30,6 +33,8 @@ import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import org.deaddrop.core.Encryptor;
+import org.deaddrop.core.Signer;
+import org.deaddrop.core.SigningKey;
 
 /** Encrypts one file to a public key. Used by this app and by the Dead drop window. */
 public final class EncryptPanel extends JPanel {
@@ -40,6 +45,9 @@ public final class EncryptPanel extends JPanel {
     private final JComboBox<String> choice = new JComboBox<>();
     private final JTextArea fingerprint = new JTextArea(2, 40);
     private final JTextField file = new JTextField(30);
+    private final JTextField signKey = new JTextField(30);
+    private final JPasswordField passphrase = new JPasswordField(20);
+    private final JButton newKey = new JButton("New key...");
     private final JButton encrypt = new JButton("Encrypt");
     private final Timer typing = new Timer(300, e -> readKeys());
     private transient List<Encryptor.Recipient> recipients = List.of();
@@ -60,18 +68,18 @@ public final class EncryptPanel extends JPanel {
         fingerprint.setLineWrap(true);
         fingerprint.setWrapStyleWord(true);
         file.setName("file");
+        signKey.setName("signKey");
+        passphrase.setName("passphrase");
         encrypt.setName("encrypt");
         typing.setRepeats(false);
 
         JButton load = new JButton("Load key file...");
         load.addActionListener(e -> loadKey());
         JButton browse = new JButton("Choose...");
-        browse.addActionListener(e -> {
-            File chosen = choose();
-            if (chosen != null) {
-                file.setText(chosen.getPath());
-            }
-        });
+        browse.addActionListener(e -> chooseInto(file));
+        JButton chooseKey = new JButton("Choose...");
+        chooseKey.addActionListener(e -> chooseInto(signKey));
+        newKey.addActionListener(e -> createKey());
         keyText.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
@@ -96,6 +104,12 @@ public final class EncryptPanel extends JPanel {
         fileRow.add(browse, BorderLayout.EAST);
         JPanel loadRow = new JPanel(new BorderLayout());
         loadRow.add(load, BorderLayout.WEST);
+        JPanel signButtons = new JPanel(new GridLayout(1, 2, 6, 0));
+        signButtons.add(chooseKey);
+        signButtons.add(newKey);
+        JPanel signRow = new JPanel(new BorderLayout(6, 0));
+        signRow.add(signKey);
+        signRow.add(signButtons, BorderLayout.EAST);
         JPanel encryptRow = new JPanel(new BorderLayout());
         encryptRow.add(encrypt, BorderLayout.WEST);
 
@@ -107,7 +121,10 @@ public final class EncryptPanel extends JPanel {
         row(3, "Fingerprint", fingerprint, fingerprint, 0);
         row(4, "", null, new JLabel("Compare the fingerprint with the owner of the drop box."), 0);
         row(5, "File", file, fileRow, 0);
-        row(6, "", null, encryptRow, 0);
+        row(6, "Sign with", signKey, signRow, 0);
+        row(7, "", null, new JLabel("Your private signing key. Only for drop boxes that ask for signed files."), 0);
+        row(8, "Passphrase", passphrase, passphrase, 0);
+        row(9, "", null, encryptRow, 0);
         showKeys("Paste a public key from the drop box page");
     }
 
@@ -129,6 +146,62 @@ public final class EncryptPanel extends JPanel {
     private File choose() {
         JFileChooser chooser = new JFileChooser(file.getText().isEmpty() ? null : file.getText());
         return chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
+    }
+
+    private void chooseInto(JTextField target) {
+        File chosen = choose();
+        if (chosen != null) {
+            target.setText(chosen.getPath());
+        }
+    }
+
+    private void createKey() {
+        JTextField name = new JTextField(24);
+        JPasswordField first = new JPasswordField(24);
+        JPasswordField second = new JPasswordField(24);
+        Object[] form = {"Your name, visible to everyone who gets your public key", name,
+            "Passphrase, at least " + SigningKey.MIN_PASSPHRASE + " characters. Several random words are best.", first,
+            "Repeat the passphrase", second, "Next, choose a folder for the two key files."};
+        do {
+            if (JOptionPane.showConfirmDialog(this, form, "Create a signing key", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+                return;
+            }
+        } while (!isComplete(name, first, second));
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Folder for the two key files");
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        if (chooser.showDialog(this, "Save here") != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path folder = chooser.getSelectedFile().toPath();
+        newKey.setEnabled(false);
+        background(() -> KeyFiles.create(name.getText(), first.getPassword(), folder), saved -> {
+            newKey.setEnabled(true);
+            signKey.setText(saved.privateKey().toString());
+            JTextArea text = new JTextArea("Keep this file and its passphrase to yourself. Without them you need a new key:\n"
+                + saved.privateKey() + "\n\nGive this file to the owner of the drop box, once:\n" + saved.publicKey()
+                + "\n\nThe owner will compare this fingerprint with you:\n" + saved.fingerprint(), 11, 60);
+            text.setEditable(false);
+            text.setLineWrap(true);
+            text.setWrapStyleWord(true);
+            JOptionPane.showMessageDialog(this, new JScrollPane(text), "Signing key created",
+                JOptionPane.INFORMATION_MESSAGE);
+        }, e -> {
+            newKey.setEnabled(true);
+            JOptionPane.showMessageDialog(this, e.getMessage(), "No key created", JOptionPane.ERROR_MESSAGE);
+        });
+    }
+
+    private boolean isComplete(JTextField name, JPasswordField first, JPasswordField second) {
+        String problem = name.getText().isBlank() ? "Enter your name"
+            : first.getPassword().length < SigningKey.MIN_PASSPHRASE
+                ? "The passphrase needs at least " + SigningKey.MIN_PASSPHRASE + " characters"
+            : !Arrays.equals(first.getPassword(), second.getPassword()) ? "The passphrases are different" : null;
+        if (problem != null) {
+            JOptionPane.showMessageDialog(this, problem, "Create a signing key", JOptionPane.WARNING_MESSAGE);
+        }
+        return problem == null;
     }
 
     private void loadKey() {
@@ -200,13 +273,17 @@ public final class EncryptPanel extends JPanel {
         Path in = chosen.toPath();
         Path out = Path.of(in + ".pgp");
         Encryptor.Recipient recipient = recipients.get(choice.getSelectedIndex());
+        String privateKey = signKey.getText().trim();
+        char[] typed = passphrase.getPassword();
         busy(true);
         background(() -> {
-            FileEncryptor.encrypt(in, out, recipient);
-            return out;
-        }, done -> {
+            Signer signer = privateKey.isEmpty() ? null : KeyFiles.read(Path.of(privateKey)).unlock(typed);
+            FileEncryptor.encrypt(in, out, recipient, signer);
+            return signer == null ? "Not signed." : "Signed by " + signer.key.name + ".";
+        }, signed -> {
             busy(false);
-            JOptionPane.showMessageDialog(this, "Encrypted with " + recipient.description + ".\n\nSaved as " + done
+            JOptionPane.showMessageDialog(this, "Encrypted with " + recipient.description + ".\n" + signed
+                + "\n\nSaved as " + out
                 + "\n\nNow upload this file on the drop box page.", "File encrypted", JOptionPane.INFORMATION_MESSAGE);
         }, e -> {
             busy(false);

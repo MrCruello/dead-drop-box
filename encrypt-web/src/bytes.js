@@ -36,7 +36,7 @@ export class Reader {
   }
 
   bytes(n) {
-    if (n > this.left) throw new Error('The public key is cut off');
+    if (n > this.left) throw new Error('The key is cut off');
     return this.data.subarray(this.at, (this.at += n));
   }
 
@@ -47,11 +47,11 @@ export class Reader {
   /** Multiprecision integer, left-padded to a fixed size. */
   mpi(size) {
     const value = this.bytes(Math.ceil(this.number(2) / 8));
-    if (value.length > size) throw new Error('The public key contains a wrong number');
+    if (value.length > size) throw new Error('The key contains a wrong number');
     return concat(new Uint8Array(size - value.length), value);
   }
 
   end() {
-    if (this.left) throw new Error('The public key contains unexpected data');
+    if (this.left) throw new Error('The key contains unexpected data');
   }
 }

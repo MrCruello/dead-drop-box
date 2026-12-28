@@ -15,6 +15,19 @@ for mode in "$@"; do
   curl -sf -T "$mode.txt.pgp" http://127.0.0.1:18080/upload/
   cmp "$mode.txt" "out/$mode.txt"
 done
+# Only signed files from approved senders. The running drop box notices the change by itself.
+echo 'a long passphrase' | java -jar encrypt.jar --new-key Alice
+drop senders add 'Alice public key.asc'
+drop config requireSignature=true > /dev/null
+for i in $(seq 60); do curl -s http://127.0.0.1:18080/ | grep -q 'approved senders' && break; sleep 1; done
+echo signed > signed.txt
+java -jar encrypt.jar keys.asc signed.txt unsigned.pgp
+code=$(curl -s -o /dev/null -w '%{http_code}' -T unsigned.pgp http://127.0.0.1:18080/upload/)
+if [ "$code" != 422 ]; then echo "FAILED: unsigned file answered with $code"; exit 1; fi
+echo 'a long passphrase' | java -jar encrypt.jar --sign 'Alice private signing key.asc' keys.asc signed.txt
+curl -sf -T signed.txt.pgp http://127.0.0.1:18080/upload/
+cmp signed.txt out/Alice/signed.txt
+
 drop autostart off
 if curl -s -m 3 http://127.0.0.1:18080/ -o /dev/null; then echo 'FAILED: still running after autostart off'; exit 1; fi
 echo "ok: $*"

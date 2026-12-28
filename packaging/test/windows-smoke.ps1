@@ -45,6 +45,22 @@ Set-Content -Path $name -Value 'from the sender'
 Check ($LASTEXITCODE -eq 0) 'sender app encrypts'
 Check ((curl.exe -s -o NUL -w '%{http_code}' -T "$name.pgp" "$url/upload/") -eq '200') 'sender app upload accepted'
 Check ((Get-Content "$out\$name") -eq 'from the sender') 'sender app file decrypted'
+
+# Only signed files from approved senders. The running drop box notices the change by itself.
+'a long passphrase' | & "$sender\deaddrop-encrypt-cli.exe" --new-key Alice
+Check ($LASTEXITCODE -eq 0) 'signing key created'
+Invoke-DeadDrop senders add 'Alice public key.asc'
+Invoke-DeadDrop config requireSignature=true
+foreach ($i in 1..60) { if ((curl.exe -s "$url/") -match 'approved senders') { break }; Start-Sleep 1 }
+Check ((curl.exe -s -o NUL -w '%{http_code}' -T "$name.pgp" "$url/upload/") -eq '422') 'unsigned file rejected'
+Set-Content -Path signed.txt -Value 'signed'
+'a long passphrase' | & "$sender\deaddrop-encrypt-cli.exe" --sign 'Alice private signing key.asc' keys.asc signed.txt
+Check ($LASTEXITCODE -eq 0) 'sender app signs'
+Check ((curl.exe -s -o NUL -w '%{http_code}' -T signed.txt.pgp "$url/upload/") -eq '200') 'signed file accepted'
+Check ((Get-Content "$out\Alice\signed.txt") -eq 'signed') 'saved in the folder of the sender'
+Invoke-DeadDrop config requireSignature=false
+foreach ($i in 1..60) { if (-not ((curl.exe -s "$url/") -match 'approved senders')) { break }; Start-Sleep 1 }
+
 Start-Process "$sender\DeadDropEncrypt.exe"
 Start-Sleep 6
 $window = Get-Process javaw | Where-Object Path -like "$sender*"

@@ -9,6 +9,7 @@ import java.util.Date;
 import java.util.Deque;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.deaddrop.core.ApprovedSenders;
 import org.deaddrop.core.Runner;
 import org.deaddrop.core.SecretProtector;
 import org.deaddrop.core.Settings;
@@ -50,6 +51,10 @@ public class App extends Application {
 
     Settings settings() throws IOException {
         return Settings.load(Runner.settingsFile(dataDir));
+    }
+
+    ApprovedSenders senders() {
+        return new ApprovedSenders(dataDir);
     }
 
     void save(Settings settings) throws IOException {
