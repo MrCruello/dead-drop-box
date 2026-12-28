@@ -33,3 +33,4 @@ def copyLicenses = tasks.register('copyLicenses', Copy) {
 }
 tasks.named('preBuild') { dependsOn copyLicenses }
 tasks.withType(Test).configureEach { testLogging { events 'failed', 'skipped'; exceptionFormat 'full' } }
+apply from: rootProject.file('gradle/robolectric.gradle')
