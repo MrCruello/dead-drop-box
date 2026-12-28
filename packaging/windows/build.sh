@@ -1,10 +1,12 @@
 #!/bin/bash
-# Builds the Windows installer and the portable zips on Linux.
-# Needs: JDK 21 (JAVA_HOME or PATH), nsis, gcc-mingw-w64-x86-64, zip, curl. Run "./gradlew appJar" first.
+# Builds the Windows packages on Linux: "encrypt" makes the portable encryption app, "server" the Dead drop installer
+# and portable zip. The server packs the encryption app, so that one comes first.
+# Needs: JDK 21 (JAVA_HOME or PATH), nsis, gcc-mingw-w64-x86-64, zip, curl. Build the jar with Gradle first.
 set -euo pipefail
 cd "$(dirname "$0")"
 root=$(cd ../.. && pwd)
-version=${1:?usage: build.sh VERSION}
+version=${1:?usage: build.sh VERSION encrypt|server}
+what=${2:?usage: build.sh VERSION encrypt|server}
 work=$root/build/windows
 out=$root/build/dist
 source ./jdk.properties
@@ -41,8 +43,16 @@ stage() {
   rm -f "$out/$1-portable.zip"
   (cd "$work" && zip -qr9 "$out/$1-portable.zip" "$1")
 }
-stage DeadDrop deaddrop-cli "$root/desktop/build/app/deaddrop.jar" "Dead drop" README.txt
-stage DeadDropEncrypt deaddrop-encrypt-cli "$root/encrypt-desktop/build/app/deaddrop-encrypt.jar" "Dead Drop Encrypt" README-encrypt.txt
-
-makensis -V2 -NOCD "-DVERSION=$version" "-DAPPDIR=$work/DeadDrop" "-DOUTFILE=$out/DeadDrop-Setup.exe" installer.nsi
+case $what in
+encrypt)
+  stage DeadDropEncrypt deaddrop-encrypt-cli "$root/encrypt-desktop/build/app/deaddrop-encrypt.jar" "Dead Drop Encrypt" README-encrypt.txt
+  ;;
+server)
+  stage DeadDrop deaddrop-cli "$root/desktop/build/app/deaddrop.jar" "Dead drop" README.txt
+  makensis -V2 -NOCD "-DVERSION=$version" "-DAPPDIR=$work/DeadDrop" "-DOUTFILE=$out/DeadDrop-Setup.exe" installer.nsi
+  ;;
+*)
+  echo "unknown: $what" >&2; exit 1
+  ;;
+esac
 ls -l "$out"

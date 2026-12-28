@@ -46,6 +46,7 @@ public class SettingsActivity extends Activity {
             set(R.id.max_upload, "" + s.maxUploadMb);
             set(R.id.max_decrypted, "" + s.maxDecryptedMb);
             ((Switch) findViewById(R.id.restricted)).setChecked(s.isRestricted());
+            ((Switch) findViewById(R.id.offer_apps)).setChecked(s.offerApps);
             ((Switch) findViewById(R.id.start_boot)).setChecked(s.startMode == StartMode.BOOT);
         }
         showFolder();
@@ -113,6 +114,7 @@ public class SettingsActivity extends Activity {
         next.publicUrl = get(R.id.public_url);
         next.pathPrefix = get(R.id.prefix);
         next.trustedProxies = get(R.id.proxies);
+        next.offerApps = ((Switch) findViewById(R.id.offer_apps)).isChecked();
         next.startMode = boot ? StartMode.BOOT : StartMode.OFF;
         try {
             next.port = Integer.parseInt(get(R.id.port));

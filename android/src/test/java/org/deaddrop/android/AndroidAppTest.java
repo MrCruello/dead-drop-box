@@ -107,6 +107,8 @@ public class AndroidAppTest {
         type(activity, R.id.password, "correct horse");
         ((Switch) activity.findViewById(R.id.restricted)).setChecked(true);
         ((Switch) activity.findViewById(R.id.start_boot)).setChecked(true);
+        assertTrue(((Switch) activity.findViewById(R.id.offer_apps)).isChecked());
+        ((Switch) activity.findViewById(R.id.offer_apps)).setChecked(false);
         activity.findViewById(R.id.save).performClick();
         for (int i = 0; i < 200 && !activity.isFinishing(); i++) {
             Thread.sleep(50);
@@ -114,6 +116,7 @@ public class AndroidAppTest {
         }
         Settings s = app.settings();
         assertEquals(9090, s.port);
+        assertFalse(s.offerApps);
         assertEquals("/drop", s.pathPrefix);
         assertEquals("alice", s.username);
         assertTrue(s.isRestricted());

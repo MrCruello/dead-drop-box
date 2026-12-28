@@ -17,6 +17,7 @@ import io.netty.util.concurrent.NonStickyEventExecutorGroup;
 import io.netty.util.concurrent.UnorderedThreadPoolEventExecutor;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -25,13 +26,18 @@ import java.util.concurrent.TimeUnit;
 final class DropServer implements AutoCloseable {
     static final int MAX_CONNECTIONS = 256;
     static final int MAX_UPLOADS = 4;
-    static final int IDLE_SECONDS = 60;
+    static final int MAX_DOWNLOADS = 16;
+    /** Changed only by tests. */
+    static int idleSeconds = 60;
 
     final DropBox box;
     final LoginGuard login;
     final List<IpRange> proxies;
     final String homePage;
+    /** What visitors may download: empty when switched off. */
+    final List<SenderApps.App> apps;
     final Semaphore uploads = new Semaphore(MAX_UPLOADS);
+    final Semaphore downloads = new Semaphore(MAX_DOWNLOADS);
     final ChannelGroup connections = new DefaultChannelGroup(GlobalEventExecutor.INSTANCE);
 
     private final EventLoopGroup acceptor = new NioEventLoopGroup(1, new DefaultThreadFactory("drop-accept", true));
@@ -46,7 +52,8 @@ final class DropServer implements AutoCloseable {
         Settings settings = box.settings();
         login = new LoginGuard(settings);
         proxies = settings.proxies();
-        homePage = WebPage.home(settings, box.keys());
+        apps = settings.offerApps ? SenderApps.builtIn() : Collections.emptyList();
+        homePage = WebPage.home(settings, box.keys(), apps);
 
         ServerBootstrap bootstrap = new ServerBootstrap().group(acceptor, io).channel(NioServerSocketChannel.class)
             .option(ChannelOption.SO_REUSEADDR, true)
@@ -60,7 +67,7 @@ final class DropServer implements AutoCloseable {
                         return;
                     }
                     connections.add(channel);
-                    channel.pipeline().addLast(new IdleStateHandler(IDLE_SECONDS, 0, 0, TimeUnit.SECONDS));
+                    channel.pipeline().addLast(new IdleStateHandler(idleSeconds, 0, 0, TimeUnit.SECONDS));
                     channel.pipeline().addLast(new HttpServerCodec());
                     channel.pipeline().addLast(workers, new DropHandler(DropServer.this));
                 }

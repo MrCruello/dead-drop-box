@@ -1,6 +1,7 @@
 package org.deaddrop.core;
 
 import java.util.List;
+import java.util.Locale;
 
 /** Renders the public page. No scripts, no external resources. */
 final class WebPage {
@@ -18,7 +19,7 @@ final class WebPage {
     private WebPage() {
     }
 
-    static String home(Settings settings, List<DropKey> keys) {
+    static String home(Settings settings, List<DropKey> keys, List<SenderApps.App> apps) {
         String base = settings.pathPrefix;
         String url = settings.publicUrl.isEmpty() ? "http://ADDRESS" + base + "/"
             : settings.publicUrl.replaceAll("/+$", "") + "/";
@@ -36,13 +37,35 @@ final class WebPage {
                 .append("</a></p><details><summary>Show key text</summary><pre>")
                 .append(escape(key.armoredPublicKey)).append("</pre></details></section>");
         }
-        html.append("<p><a href=\"").append(base).append("/keys/all.asc\">Download all keys in one file</a> (GnuPG cannot read this file; use key 3)</p>")
-            .append("<h2>2. Upload the encrypted file</h2><form method=post enctype=\"multipart/form-data\" action=\"")
+        html.append("<p><a href=\"").append(base).append("/keys/all.asc\">Download all keys in one file</a> (GnuPG cannot read this file; use key 3)</p>");
+        apps(html, base, apps);
+        html.append("<h2>").append(apps.isEmpty() ? 2 : 3).append(". Upload the encrypted file</h2><form method=post enctype=\"multipart/form-data\" action=\"")
             .append(base).append("/upload\"><label for=f>Encrypted file (.pgp, .gpg or .asc), at most ")
             .append(settings.maxUploadMb).append(" MB</label><input id=f type=file name=file required>")
             .append("<button>Upload</button></form><p>Or from a command line:</p><pre>curl -T file.pgp ")
             .append(escape(url)).append("upload/</pre>");
         return page(settings.title, html.toString());
+    }
+
+    private static void apps(StringBuilder html, String base, List<SenderApps.App> apps) {
+        if (apps.isEmpty()) {
+            return;
+        }
+        html.append("<h2>2. Encrypt your file</h2><p>Use your own OpenPGP software, or one of these programs. They work")
+            .append(" offline.</p><section class=key>");
+        for (SenderApps.App app : apps) {
+            html.append("<p><a href=\"").append(base).append("/apps/").append(app.name).append("\">")
+                .append(app.name).append("</a> (").append(size(app.size)).append(")<br>").append(escape(app.title()))
+                .append("</p><details><summary>SHA-256</summary><code class=fp>").append(app.sha256)
+                .append("</code></details>");
+        }
+        html.append("</section><p>To be sure that nobody changed a program on its way to you, compare its SHA-256 with")
+            .append(" SHA256SUMS on the <a href=\"").append(SenderApps.RELEASES)
+            .append("\">project's release page</a>, or get it there.</p>");
+    }
+
+    private static String size(long bytes) {
+        return String.format(Locale.ROOT, "%.1f MB", bytes / 1e6);
     }
 
     static String message(Settings settings, String heading, String text) {

@@ -28,6 +28,8 @@ public final class Settings {
     public String username = "";
     /** Empty means unrestricted access. */
     public String passwordHash = "";
+    /** Lets visitors download the encryption apps from the page. */
+    public boolean offerApps = true;
     public int maxUploadMb = 512;
     public int maxDecryptedMb = 2048;
     /** Desktop: a path. Android: a document tree URI. */
@@ -129,7 +131,7 @@ public final class Settings {
         s.username = p.getProperty("username", s.username);
         s.passwordHash = p.getProperty("passwordHash", s.passwordHash);
         s.outputFolder = p.getProperty("outputFolder", s.outputFolder);
-        
+        s.offerApps = Boolean.parseBoolean(p.getProperty("offerApps", "" + s.offerApps));
         try {
             s.startMode = StartMode.valueOf(p.getProperty("startMode", s.startMode.name()));
             s.port = Integer.parseInt(p.getProperty("port", "" + s.port));
@@ -153,6 +155,7 @@ public final class Settings {
         p.setProperty("trustedProxies", trustedProxies);
         p.setProperty("username", username);
         p.setProperty("passwordHash", passwordHash);
+        p.setProperty("offerApps", "" + offerApps);
         p.setProperty("maxUploadMb", "" + maxUploadMb);
         p.setProperty("maxDecryptedMb", "" + maxDecryptedMb);
         p.setProperty("outputFolder", outputFolder);

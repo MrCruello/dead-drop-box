@@ -35,7 +35,9 @@ Check ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').
 Upload 'login test.txt'
 
 # The encryption app for senders, without Java installed for it.
-Expand-Archive $EncryptZip -DestinationPath sender
+curl.exe -sf -o downloaded.zip "$url/apps/DeadDropEncrypt-portable.zip"
+Check ((Get-FileHash downloaded.zip).Hash -eq (Get-FileHash $EncryptZip).Hash) 'sender app downloads from the drop box'
+Expand-Archive downloaded.zip -DestinationPath sender
 $sender = Resolve-Path sender\DeadDropEncrypt
 $name = "sender t`u{e9}st.txt"
 Set-Content -Path $name -Value 'from the sender'

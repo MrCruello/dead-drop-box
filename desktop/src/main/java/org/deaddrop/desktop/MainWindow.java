@@ -336,6 +336,7 @@ final class MainWindow {
         JTextField url = new JTextField(s.publicUrl, 30);
         JTextField prefix = new JTextField(s.pathPrefix, 20);
         JTextField proxies = new JTextField(s.trustedProxies, 30);
+        JCheckBox offer = new JCheckBox("Offer the encryption apps to senders", s.offerApps);
         JSpinner upload = new JSpinner(new SpinnerNumberModel(s.maxUploadMb, 1, 1024 * 1024, 64));
         JSpinner decrypted = new JSpinner(new SpinnerNumberModel(s.maxDecryptedMb, 1, 1024 * 1024, 64));
         JComboBox<String> start = new JComboBox<>();
@@ -361,6 +362,7 @@ final class MainWindow {
         row(form, "Public URL", url, "The address of your gateway, shown on the page. Optional.");
         row(form, "Path prefix", prefix, "Only if the gateway publishes the drop box under a path such as /drop.");
         row(form, "Trusted gateways", proxies, "Addresses whose X-Forwarded-For header is believed.");
+        row(form, "Downloads", offer, "Without HTTPS or Tor on the gateway, others can swap these apps for tampered ones.");
         row(form, "Largest upload (MB)", upload, null);
         row(form, "Largest decrypted file (MB)", decrypted, null);
         row(form, "Start automatically", start, App.isWindows()
@@ -379,6 +381,7 @@ final class MainWindow {
                 next.publicUrl = url.getText();
                 next.pathPrefix = prefix.getText();
                 next.trustedProxies = proxies.getText();
+                next.offerApps = offer.isSelected();
                 next.maxUploadMb = (Integer) upload.getValue();
                 next.maxDecryptedMb = (Integer) decrypted.getValue();
                 char[] typed = password.getPassword();

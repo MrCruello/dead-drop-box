@@ -41,8 +41,10 @@ class PartsTest {
         s.outputFolder = "C:\\Users\\Zo\u00eb\\In";
         s.setLogin("alice", "correct horse".toCharArray());
         File file = dir.resolve("s.properties").toFile();
+        s.offerApps = false;
         s.save(file);
         Settings back = Settings.load(file);
+        assertFalse(back.offerApps);
         assertEquals("/drop/box", back.pathPrefix);
         assertEquals(9000, back.port);
         assertEquals(s.outputFolder, back.outputFolder);
@@ -66,6 +68,13 @@ class PartsTest {
             s.publicUrl = c[0];
             assertEquals(c[1], s.validate().keyName());
         }
+    }
+
+    @Test
+    void settingsFromBeforeTheAppsOfferThem() throws Exception {
+        java.io.File file = java.io.File.createTempFile("settings", ".properties");
+        Files.write(file.toPath(), "port=9000".getBytes());
+        assertTrue(Settings.load(file).offerApps);
     }
 
     @Test

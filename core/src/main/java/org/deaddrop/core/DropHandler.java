@@ -5,6 +5,9 @@ import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.http.DefaultFullHttpResponse;
+import io.netty.handler.codec.http.DefaultHttpContent;
+import io.netty.handler.codec.http.DefaultHttpResponse;
+import io.netty.handler.codec.http.DefaultLastHttpContent;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpContent;
 import io.netty.handler.codec.http.HttpHeaderNames;
@@ -12,13 +15,17 @@ import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpObject;
 import io.netty.handler.codec.http.HttpRequest;
+import io.netty.handler.codec.http.HttpResponse;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpUtil;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.handler.codec.http.LastHttpContent;
 import io.netty.handler.codec.http.QueryStringDecoder;
 import io.netty.handler.timeout.IdleStateEvent;
+import io.netty.handler.timeout.IdleStateHandler;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -26,18 +33,22 @@ import java.util.concurrent.TimeUnit;
 
 /** Handles one connection. Netty calls it from one thread at a time. */
 final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
-    private enum State { WAITING, RECEIVING, DISCARDING }
+    private enum State { WAITING, RECEIVING, SENDING, DISCARDING }
 
     private static final String REJECTED = "The file is not encrypted to one of this drop box's keys, or is damaged."
         + " It was erased.";
     /** After an early refusal, keep reading briefly so the sender sees the answer instead of a broken connection. */
     private static final long DISCARD_SECONDS = 5;
+    private static final int CHUNK_BYTES = 64 * 1024;
 
     private final DropServer server;
     private final Settings settings;
     private State state = State.WAITING;
     private Upload upload;
     private boolean holdsUploadSlot;
+    /** The app being sent, or null. Its download slot is held as long as this is set. */
+    private InputStream download;
+    private long unsent;
     private boolean wantsHtml;
     private boolean headOnly;
 
@@ -107,6 +118,12 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
             reply(ctx, request, HttpResponseStatus.OK, "text/html; charset=utf-8", server.homePage);
             return;
         }
+        for (SenderApps.App app : server.apps) {
+            if (path.equals("/apps/" + app.name)) {
+                beginDownload(ctx, app);
+                return;
+            }
+        }
         String key = keyText(path);
         if (key == null) {
             refuse(ctx, HttpResponseStatus.NOT_FOUND, "Not found", "There is nothing here.");
@@ -123,6 +140,84 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
             }
         }
         return text.length() == 0 ? null : text.toString();
+    }
+
+    private void beginDownload(ChannelHandlerContext ctx, SenderApps.App app) throws IOException {
+        HttpResponse response = headOnly
+            ? new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK, Unpooled.EMPTY_BUFFER)
+            : new DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK);
+        setHeaders(response, app.type(), app.size);
+        response.headers().set(HttpHeaderNames.CONTENT_DISPOSITION, "attachment; filename=\"" + app.name + "\"");
+        if (headOnly) {
+            closeAfter(ctx, response);
+            return;
+        }
+        if (!server.downloads.tryAcquire()) {
+            refuse(ctx, HttpResponseStatus.SERVICE_UNAVAILABLE, "Busy", "Too many downloads. Try again in a minute.");
+            return;
+        }
+        try {
+            download = app.open();
+        } finally {
+            if (download == null) {
+                server.downloads.release();
+            }
+        }
+        unsent = app.size;
+        state = State.SENDING;
+        // The visitor sends nothing now. What counts is whether data still flows out, however slowly.
+        ctx.pipeline().replace(IdleStateHandler.class, null,
+            new IdleStateHandler(true, 0, DropServer.idleSeconds, 0, TimeUnit.SECONDS));
+        response.headers().set(HttpHeaderNames.CONNECTION, "close");
+        ctx.write(response);
+        sendChunk(ctx);
+    }
+
+    /** Sends one piece, and the next only when the network has taken it. No thread waits in between. */
+    private void sendChunk(ChannelHandlerContext ctx) {
+        if (download == null) {
+            return;
+        }
+        HttpContent content;
+        try {
+            byte[] chunk = Files2.readUpTo(download, (int) Math.min(CHUNK_BYTES, unsent));
+            if (chunk.length == 0) {
+                throw new EOFException();
+            }
+            unsent -= chunk.length;
+            content = unsent == 0 ? new DefaultLastHttpContent(Unpooled.wrappedBuffer(chunk))
+                : new DefaultHttpContent(Unpooled.wrappedBuffer(chunk));
+        } catch (IOException e) {
+            server.box.log("Could not send an app: " + e.getMessage());
+            endDownload();
+            ctx.close();
+            return;
+        }
+        if (unsent == 0) {
+            endDownload();
+            closeAfter(ctx, content);
+            return;
+        }
+        ctx.writeAndFlush(content).addListener(sent -> {
+            if (sent.isSuccess()) {
+                sendChunk(ctx);
+            } else {
+                endDownload();
+                ctx.close();
+            }
+        });
+    }
+
+    private void endDownload() {
+        if (download != null) {
+            try {
+                download.close();
+            } catch (IOException e) {
+                // Nothing is lost: this only reads.
+            }
+            download = null;
+            server.downloads.release();
+        }
     }
 
     /** Removes the query and the prefix. Gateways differ in whether they strip the prefix, so both forms work. */
@@ -262,10 +357,12 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         closeAfter(ctx, response);
     }
 
-    private void closeAfter(ChannelHandlerContext ctx, FullHttpResponse response) {
+    private void closeAfter(ChannelHandlerContext ctx, HttpObject last) {
         state = State.DISCARDING;
-        response.headers().set(HttpHeaderNames.CONNECTION, "close");
-        ctx.writeAndFlush(response).addListener((ChannelFutureListener) sent -> {
+        if (last instanceof HttpResponse) {
+            ((HttpResponse) last).headers().set(HttpHeaderNames.CONNECTION, "close");
+        }
+        ctx.writeAndFlush(last).addListener((ChannelFutureListener) sent -> {
             if (!sent.isSuccess()) {
                 sent.channel().close();
                 return;
@@ -280,14 +377,18 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, status,
             headOnly ? Unpooled.EMPTY_BUFFER : Unpooled.wrappedBuffer(bytes));
+        setHeaders(response, type, bytes.length);
+        return response;
+    }
+
+    private static void setHeaders(HttpResponse response, String type, long length) {
         response.headers().set(HttpHeaderNames.CONTENT_TYPE, type)
-            .set(HttpHeaderNames.CONTENT_LENGTH, bytes.length)
+            .set(HttpHeaderNames.CONTENT_LENGTH, length)
             .set(HttpHeaderNames.CACHE_CONTROL, "no-store")
             .set("X-Content-Type-Options", "nosniff")
             .set("Referrer-Policy", "no-referrer")
             .set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self';"
                 + " base-uri 'none'; frame-ancestors 'none'");
-        return response;
     }
 
     /** The peer, or the nearest untrusted hop in X-Forwarded-For when the peer is a trusted gateway. */
@@ -323,12 +424,14 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
         endUpload();
+        endDownload();
     }
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         // Mostly connections reset by the other side.
         endUpload();
+        endDownload();
         ctx.close();
     }
 }

@@ -91,6 +91,8 @@ HiddenServicePort 80 127.0.0.1:8080
 Senders do not need the whole program. **Dead Drop Encrypt** only encrypts a file for a drop box. It has no server and
 never uses the network:
 
+The drop box page offers all four for download, and they are on the Releases page:
+
 - **Any modern browser:** `DeadDropEncrypt.html`. Save the page and open it; it also works offline. Files up to 2 GB.
 - **Android 8 or later:** `DeadDropEncrypt.apk`. It asks for no permissions, not even internet access.
 - **Windows 10 or 11, 64-bit:** unpack `DeadDropEncrypt-portable.zip`. Java is included.
@@ -100,8 +102,12 @@ Paste or load the public key, compare the fingerprint with the owner, choose the
 file on the drop box page.
 
 The browser page is convenient, but has two limits. Its small OpenPGP encryptor is new and has not been independently
-audited, while the other apps use Bouncy Castle. And a tampered copy could reveal your files, so get it only from the
-Releases page or another source you trust. For the same reason, the drop box does not offer the page itself over HTTP.
+audited, while the other apps use Bouncy Castle. And as with any program, a tampered copy could reveal your files. If
+the drop box has neither HTTPS nor Tor, get the apps from the Releases page, or compare their SHA-256 with `SHA256SUMS`
+there. A checksum shown by the drop box itself proves nothing if someone can change the page.
+
+The owner can switch the downloads off in Settings (*Offer the encryption apps to senders*), or with
+`java -jar deaddrop.jar config offerApps=false`. They are on by default and need the login if there is one.
 
 The full program can do the same with *Encrypt a file*, or:
 
@@ -147,8 +153,12 @@ Needs JDK 21, plus the Android SDK (`ANDROID_HOME`) for the Android apps and Nod
 ```
 (cd encrypt-web && npm ci && npm test && npm run build) # encrypt-web/build/DeadDropEncrypt.html
 ./gradlew test appJar assembleDebug                     # the jars are in desktop/build/app and encrypt-desktop/build/app
-packaging/windows/build.sh 1.1.0                        # needs nsis, mingw-w64 and zip on Linux
+packaging/windows/build.sh 1.2.0 encrypt                # needs mingw-w64 and zip on Linux
+packaging/windows/build.sh 1.2.0 server                 # also needs nsis
 ```
+
+A drop box built this way offers no encryption apps. To pack them in, put the four files under their release names into
+one folder and add `-PsenderApps=FOLDER`.
 
 Set `RSOP` to an `rsop` 0.14 binary to include the interoperability tests with it. After `npm ci`, the Java
 tests also decrypt what the web page's code encrypts.
@@ -157,7 +167,7 @@ tests also decrypt what the web page's code encrypts.
 
 Set the version in `build.gradle`, then press Actions → Build → Run workflow on `main`, or push the matching tag
 `vX.Y.Z`. This builds, tests on Windows and Linux, signs the
-APK and publishes the release. It needs these repository secrets: `ANDROID_KEYSTORE_BASE64`,
+APKs and publishes the release. It needs these repository secrets: `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`.
 
 ## License

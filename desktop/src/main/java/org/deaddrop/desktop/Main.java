@@ -31,6 +31,7 @@ public final class Main {
           encrypt KEYFILE FILE [OUT]   encrypt FILE for a drop box whose public key is in KEYFILE
 
         Settings: title bindAddress port publicUrl pathPrefix trustedProxies maxUploadMb maxDecryptedMb outputFolder
+                  offerApps
         """;
 
     private Main() {
@@ -145,6 +146,12 @@ public final class Main {
                 case "publicUrl" -> s.publicUrl = value;
                 case "pathPrefix" -> s.pathPrefix = value;
                 case "trustedProxies" -> s.trustedProxies = value;
+                case "offerApps" -> {
+                    if (!value.equals("true") && !value.equals("false")) {
+                        throw new IllegalArgumentException("offerApps must be true or false");
+                    }
+                    s.offerApps = value.equals("true");
+                }
                 case "maxUploadMb" -> s.maxUploadMb = Integer.parseInt(value);
                 case "maxDecryptedMb" -> s.maxDecryptedMb = Integer.parseInt(value);
                 case "outputFolder" -> s.outputFolder = value.isEmpty() ? "" : Path.of(value).toAbsolutePath().toString();
@@ -155,8 +162,8 @@ public final class Main {
             app.save(s);
         }
         System.out.printf("title=%s%nbindAddress=%s%nport=%d%npublicUrl=%s%npathPrefix=%s%ntrustedProxies=%s%n"
-                + "maxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
-            s.title, s.bindAddress, s.port, s.publicUrl, s.pathPrefix, s.trustedProxies, s.maxUploadMb,
+                + "offerApps=%s%nmaxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
+            s.title, s.bindAddress, s.port, s.publicUrl, s.pathPrefix, s.trustedProxies, s.offerApps, s.maxUploadMb,
             s.maxDecryptedMb, App.outputFolder(s), s.isRestricted() ? "login as " + s.username : "unrestricted",
             s.startMode.name().toLowerCase(Locale.ROOT));
     }

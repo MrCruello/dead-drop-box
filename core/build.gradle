@@ -19,3 +19,41 @@ test {
     outputs.upToDateWhen { false }
     testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
 }
+
+def appNames = ['DeadDropEncrypt.html', 'DeadDropEncrypt.apk', 'DeadDropEncrypt-portable.zip', 'deaddrop-encrypt.jar']
+def writeIndex = { File folder ->
+    new File(folder, 'index.txt').text = appNames.collect { name ->
+        def app = new File(folder, name)
+        if (!app.file || app.length() == 0) throw new GradleException("Missing app for senders: $app")
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        app.eachByte(65536) { bytes, count -> digest.update(bytes, 0, count) }
+        "$name ${app.length()} ${digest.digest().encodeHex()}\n"
+    }.join()
+}
+// Packs the apps for senders into the program: -PsenderApps=FOLDER. Without it, the drop box offers none.
+if (findProperty('senderApps')) {
+    def packed = layout.buildDirectory.dir('sender-apps')
+    def packApps = tasks.register('packApps', Sync) {
+        from(rootProject.file(findProperty('senderApps'))) { include appNames }
+        into packed.map { it.dir('sender-apps') }
+        doLast { writeIndex(destinationDir) }
+    }
+    sourceSets.main.resources.srcDir files(packed) { builtBy packApps }
+}
+// The tests always use these stand-ins. The big one does not fit into network buffers.
+def testApps = layout.buildDirectory.dir('test-sender-apps')
+def makeTestApps = tasks.register('makeTestApps') {
+    outputs.dir testApps
+    doLast {
+        def folder = testApps.get().dir('sender-apps').asFile
+        folder.mkdirs()
+        def random = new Random(1)
+        appNames.each { name ->
+            def data = new byte[name.endsWith('.zip') ? 24_000_000 : 100_000]
+            random.nextBytes(data)
+            new File(folder, name).bytes = data
+        }
+        writeIndex(folder)
+    }
+}
+sourceSets.test.resources.srcDir files(testApps) { builtBy makeTestApps }

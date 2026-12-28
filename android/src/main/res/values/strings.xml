@@ -32,6 +32,8 @@
     <string name="public_url">Public URL of the gateway (optional)</string>
     <string name="prefix">Path prefix, such as /drop (optional)</string>
     <string name="proxies">Trusted gateway addresses</string>
+    <string name="offer_apps">Offer the encryption apps to senders</string>
+    <string name="offer_apps_hint">Without HTTPS or Tor on the gateway, others can swap these apps for tampered ones.</string>
     <string name="max_upload">Largest upload (MB)</string>
     <string name="max_decrypted">Largest decrypted file (MB)</string>
     <string name="start_boot">Start when the phone starts</string>

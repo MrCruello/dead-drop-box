@@ -27,6 +27,8 @@
         <EditText android:id="@+id/prefix" style="@style/Field" android:inputType="textUri" android:importantForAutofill="no" />
         <TextView style="@style/Label" android:labelFor="@+id/proxies" android:text="@string/proxies" />
         <EditText android:id="@+id/proxies" style="@style/Field" android:inputType="text|textNoSuggestions" android:importantForAutofill="no" />
+        <Switch android:id="@+id/offer_apps" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/offer_apps" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/offer_apps_hint" />
         <TextView style="@style/Label" android:labelFor="@+id/max_upload" android:text="@string/max_upload" />
         <EditText android:id="@+id/max_upload" style="@style/Field" android:inputType="number" android:importantForAutofill="no" />
         <TextView style="@style/Label" android:labelFor="@+id/max_decrypted" android:text="@string/max_decrypted" />
