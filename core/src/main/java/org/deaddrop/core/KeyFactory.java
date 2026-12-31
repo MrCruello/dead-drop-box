@@ -21,7 +21,7 @@ import org.bouncycastle.openpgp.operator.bc.BcPGPContentSignerBuilder;
 import org.bouncycastle.openpgp.operator.bc.BcPGPDigestCalculatorProvider;
 import org.bouncycastle.openpgp.operator.bc.BcPGPKeyPairGeneratorProvider;
 
-/** Generates the three OpenPGP keys. Slow for PQ_HIGH: SLH-DSA-256s signs with millions of hash calls. */
+/** Generates the OpenPGP keys. Slow for PQ_HIGH: SLH-DSA-256s signs with millions of hash calls. */
 public final class KeyFactory {
     private KeyFactory() {
     }
@@ -38,7 +38,9 @@ public final class KeyFactory {
                     .addEncryptionSubkey(PGPKeyPairGenerator::generateMLKEM768X25519KeyPair)
                     .build().getPGPSecretKeyRing();
             default:
-                return v4Curve25519(userId);
+                PGPKeyPairGenerator generator = new BcPGPKeyPairGeneratorProvider()
+                    .get(PublicKeyPacket.VERSION_4, new Date());
+                return v4(generator.generateNistP521ECDSAKeyPair(), generator.generateNistP521ECDHKeyPair(), userId);
         }
     }
 
@@ -56,19 +58,12 @@ public final class KeyFactory {
             })).addUserId(userId);
     }
 
-    /** Uses the original ("legacy") Curve25519 encodings because those are what GnuPG understands. */
-    private static PGPSecretKeyRing v4Curve25519(String userId) throws PGPException {
-        PGPKeyPairGenerator generator = new BcPGPKeyPairGeneratorProvider()
-            .get(PublicKeyPacket.VERSION_4, new Date());
-        PGPKeyPair primary = generator.generateLegacyEd25519KeyPair();
-        PGPKeyPair encryption = generator.generateLegacyX25519KeyPair();
-
+    /** The older format, because GnuPG 2.4 cannot read version 6. */
+    static PGPSecretKeyRing v4(PGPKeyPair primary, PGPKeyPair encryption, String userId) throws PGPException {
         PGPSignatureSubpacketGenerator certification = new PGPSignatureSubpacketGenerator();
         certification.setKeyFlags(true, KeyFlags.CERTIFY_OTHER | KeyFlags.SIGN_DATA);
-        certification.setPreferredSymmetricAlgorithms(false,
-            new int[] {SymmetricKeyAlgorithmTags.AES_256, SymmetricKeyAlgorithmTags.AES_128});
-        certification.setPreferredHashAlgorithms(false,
-            new int[] {HashAlgorithmTags.SHA512, HashAlgorithmTags.SHA256});
+        certification.setPreferredSymmetricAlgorithms(false, new int[] {SymmetricKeyAlgorithmTags.AES_256});
+        certification.setPreferredHashAlgorithms(false, new int[] {HashAlgorithmTags.SHA512});
         // Announce SEIPD v1 only, so GnuPG does not pick its non-standard OCB packet.
         certification.setFeature(false, Features.FEATURE_MODIFICATION_DETECTION);
         certification.setIssuerFingerprint(false, primary.getPublicKey());

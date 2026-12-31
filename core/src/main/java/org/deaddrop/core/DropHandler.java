@@ -331,6 +331,9 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
                 "Too many public keys are waiting for approval. Try again later.");
         } catch (Upload.TooLargeException e) {
             answerUpload(ctx, HttpResponseStatus.REQUEST_ENTITY_TOO_LARGE, "Too large", tooLarge());
+        } catch (UnusedKeyException e) {
+            server.box.log("Rejected and erased an upload: " + e.getMessage());
+            answerUpload(ctx, HttpResponseStatus.UNPROCESSABLE_ENTITY, "Rejected", e.answer);
         } catch (RejectedException e) {
             server.box.log("Rejected and erased an upload: " + e.getMessage());
             answerUpload(ctx, HttpResponseStatus.UNPROCESSABLE_ENTITY, "Rejected",
@@ -349,6 +352,9 @@ final class DropHandler extends SimpleChannelInboundHandler<HttpObject> {
                     + " key, and submit only its public key.";
             case SEVERAL:
                 return "Submit one public key at a time, with nothing else in the file. It was erased.";
+            case OUTDATED:
+                return "This public key is of an old kind that is no longer approved, such as Ed25519, P-256, or RSA with"
+                    + " fewer than 3072 bits. It was erased. Create a new signing key, for example with Dead Drop Encrypt.";
             case UNUSABLE:
                 return "This public key cannot be used for signing files: it is expired, revoked, too weak or damaged,"
                     + " or not made for signing. It was erased.";

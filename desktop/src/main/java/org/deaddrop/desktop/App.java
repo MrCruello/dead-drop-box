@@ -88,7 +88,7 @@ final class App {
 
     /** Public keys that visitors submitted. Looking does not create the folder for received files. */
     List<PendingKeys.Waiting> waiting() throws IOException {
-        return Files.isDirectory(outputFolder(settings())) ? pending().list() : List.of();
+        return Files.isDirectory(outputFolder(settings())) ? pending().list(senders()) : List.of();
     }
 
     static Path outputFolder(Settings settings) {
@@ -107,7 +107,7 @@ final class App {
     }
 
     List<DropKey> keys() throws IOException {
-        return new KeyVault(new File(dataDir, "keys"), FILE_PERMISSIONS).loadOrCreate(settings().keyName(),
+        return new KeyVault(new File(dataDir, "keys"), FILE_PERMISSIONS).loadOrCreate(settings(),
             System.err::println);
     }
 

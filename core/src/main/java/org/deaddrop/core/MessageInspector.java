@@ -24,8 +24,16 @@ public final class MessageInspector {
 
     private final List<DropKey> keys;
 
+    private final boolean allowHidden;
+
     public MessageInspector(List<DropKey> keys) {
+        this(keys, true);
+    }
+
+    /** @param allowHidden whether a message that does not name its key counts, because it could be for one of these */
+    MessageInspector(List<DropKey> keys, boolean allowHidden) {
         this.keys = keys;
+        this.allowHidden = allowHidden;
     }
 
     /** @param complete true when the prefix is the entire upload */
@@ -128,7 +136,7 @@ public final class MessageInspector {
                 }
                 byte[] ours = pkesk[0] == 3 ? longToBytes(recipient.publicKey.getKeyID())
                     : recipient.publicKey.getFingerprint();
-                if (hidden || Arrays.equals(ours, id)) {
+                if (hidden && allowHidden || Arrays.equals(ours, id)) {
                     return true;
                 }
             }

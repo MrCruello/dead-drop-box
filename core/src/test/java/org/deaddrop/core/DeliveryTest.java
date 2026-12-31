@@ -99,14 +99,14 @@ class DeliveryTest {
             "Dead drop box (https://a.example:99999)", "Dead drop box (https://a.example\n)", "Dead drop box (https://b\u00fccher.example)"};
         for (String name : names) {
             assertNull(DropAddress.fromKeyName(name), name);
-            keys.append(armor(named(KeyKind.CURVE25519, name).getEncoded()));
+            keys.append(armor(named(KeyKind.P521, name).getEncoded()));
         }
         assertTrue(addresses(keys.toString()).stream().allMatch("null"::equals));
     }
 
     @Test
     void namesTheKeyDidNotSignAreIgnored() throws Exception {
-        PGPPublicKeyRing ring = named(KeyKind.CURVE25519, "Dead drop box (https://good.example)");
+        PGPPublicKeyRing ring = named(KeyKind.P521, "Dead drop box (https://good.example)");
         PGPPublicKey key = ring.getPublicKey();
         PGPSignature real = key.getSignaturesForID("Dead drop box (https://good.example)").next();
         PGPPublicKey forged = PGPPublicKey.addCertification(key, "Dead drop box (https://evil.example)", real);
@@ -164,7 +164,7 @@ class DeliveryTest {
             f.settings.username = "zo\u00eb";
             f.settings.passwordHash = PasswordHash.create("p\u00e4ss:word".toCharArray());
             f.start();
-            byte[] message = Fixture.encrypt(KeyKind.CURVE25519, "a.txt", "hello".getBytes());
+            byte[] message = Fixture.encrypt(KeyKind.P521, "a.txt", "hello".getBytes());
             check(Status.LOGIN_NEEDED, "asks for", file(f.url(""), message, null));
             check(Status.LOGIN_NEEDED, "wrong", file(f.url(""), message, new Login("zo\u00eb", "no".toCharArray())));
             assertEquals(List.of(), f.leftovers());

@@ -42,7 +42,8 @@ public final class Main {
                                        encrypt FILE for a drop box whose public key is in KEYFILE, and send it there
 
         Settings: title bindAddress port publicUrl pathPrefix trustedProxies maxUploadMb maxDecryptedMb outputFolder
-                  offerApps requireSignature (accept only files signed by an approved sender)
+                  offerApps offerP521 (offer key 4 for GnuPG, which is not post-quantum)
+                  requireSignature (accept only files signed by an approved sender)
                   acceptKeys (let visitors submit their public key for approval)
         """;
 
@@ -160,6 +161,7 @@ public final class Main {
                 case "pathPrefix" -> s.pathPrefix = value;
                 case "trustedProxies" -> s.trustedProxies = value;
                 case "offerApps" -> s.offerApps = isTrue(name, value);
+                case "offerP521" -> s.offerP521 = isTrue(name, value);
                 case "acceptKeys" -> s.acceptKeys = isTrue(name, value);
                 case "requireSignature" -> {
                     if (isTrue(name, value) && !s.requireSignature) {
@@ -177,9 +179,9 @@ public final class Main {
             app.save(s);
         }
         System.out.printf("title=%s%nbindAddress=%s%nport=%d%npublicUrl=%s%npathPrefix=%s%ntrustedProxies=%s%n"
-                + "offerApps=%s%nrequireSignature=%s%nacceptKeys=%s%nmaxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
+                + "offerApps=%s%nofferP521=%s%nrequireSignature=%s%nacceptKeys=%s%nmaxUploadMb=%d%nmaxDecryptedMb=%d%noutputFolder=%s%naccess=%s%nautostart=%s%n",
             s.title, s.bindAddress, s.port, s.publicUrl, s.pathPrefix, s.trustedProxies, s.offerApps,
-            s.requireSignature, s.acceptKeys, s.maxUploadMb,
+            s.offerP521, s.requireSignature, s.acceptKeys, s.maxUploadMb,
             s.maxDecryptedMb, App.outputFolder(s), s.isRestricted() ? "login as " + s.username : "unrestricted",
             s.startMode.name().toLowerCase(Locale.ROOT));
     }
@@ -213,7 +215,8 @@ public final class Main {
             for (PendingKeys.Waiting waiting : app.waiting()) {
                 System.out.println(waiting.fileName);
                 System.out.println(waiting.key == null ? "   " + waiting.problem : "   calls itself " + waiting.key.name
-                    + "\n   " + waiting.key.description() + "\n   " + waiting.key.fingerprint);
+                    + "\n   " + (waiting.problem.isEmpty() ? waiting.key.description() : waiting.problem)
+                    + "\n   " + waiting.key.fingerprint);
             }
             return;
         } else if (args.get(0).equals("approve") && (args.size() == 2 || args.size() == 3)) {

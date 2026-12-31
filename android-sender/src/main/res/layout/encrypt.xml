@@ -15,6 +15,7 @@
             <TextView style="@style/Label" android:labelFor="@+id/choice" android:text="@string/encrypt_to" />
             <Spinner android:id="@+id/choice" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:minHeight="48dp" />
+            <TextView android:id="@+id/key_warning" style="@style/Label" android:accessibilityLiveRegion="polite" android:visibility="gone" />
             <TextView style="@style/Label" android:text="@string/fingerprint" />
             <TextView android:id="@+id/fingerprint" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textIsSelectable="true" android:typeface="monospace" />

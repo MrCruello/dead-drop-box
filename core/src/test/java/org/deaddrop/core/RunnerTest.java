@@ -78,7 +78,7 @@ class RunnerTest {
     @Test
     void newKeysAreNamedAfterThePublicUrlAndOldOnesStay() throws Exception {
         String before = keyText(KeyKind.PQ_HIGH);
-        String old = Fixture.key(KeyKind.CURVE25519).fingerprint;
+        String old = Fixture.key(KeyKind.P521).fingerprint;
         assertEquals("Dead drop box", name(before));
         f.settings.publicUrl = "https://drop.example.org/box";
         f.settings.save(Runner.settingsFile(f.data()));

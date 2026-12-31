@@ -136,9 +136,9 @@ class SubmittedKeyTest {
     @Test
     void acceptsOtherKeysThatCanBeApproved() throws Exception {
         f.start();
-        String ed25519 = SignatureTest.certificate(SignatureTest.pair(1));
-        assertEquals(200, form("/key", "x.key", ed25519.getBytes()).statusCode());
-        assertEquals(200, form("/key", "y.pgp", binary(ed25519)).statusCode());
+        String classic = SignatureTest.certificate(SignatureTest.pair(1));
+        assertEquals(200, form("/key", "x.key", classic.getBytes()).statusCode());
+        assertEquals(200, form("/key", "y.pgp", binary(classic)).statusCode());
         assertEquals(2, waiting().size());
         assertTrue(waiting().get(0).matches("x_[0-9A-F]{40}\\.key"), waiting().get(0));
     }
@@ -193,6 +193,21 @@ class SubmittedKeyTest {
         PendingKeys.Waiting odd = new PendingKeys(Fixture.folder(f.output)).list().get(0);
         assertNull(odd.key);
         assertFalse(odd.problem.isEmpty());
+    }
+
+    @Test
+    void refusesOldKindsWithTheReason() throws Exception {
+        f.start();
+        org.bouncycastle.openpgp.PGPKeyPair old = new org.bouncycastle.openpgp.operator.bc.BcPGPKeyPairGeneratorProvider()
+            .get(4, new java.util.Date(System.currentTimeMillis() - 1000)).generateLegacyEd25519KeyPair();
+        String certificate = SignatureTest.certificate(old);
+        HttpResponse<String> answer = put("/key/a.asc", certificate.getBytes());
+        assertEquals(422, answer.statusCode());
+        assertTrue(answer.body().contains("old kind"), answer.body());
+        assertNothingKept();
+        // Someone who is approved with this key may send it again.
+        Fixture.approveLikeEarlierVersions(f.data(), ApprovedSenders.read(certificate), "Old");
+        assertEquals(200, put("/key/a.asc", certificate.getBytes()).statusCode());
     }
 
     @Test

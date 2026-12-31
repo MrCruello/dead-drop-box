@@ -69,6 +69,19 @@ Check ((Get-Content "$out\Alice\signed.txt") -eq 'signed') 'saved in the folder 
 Invoke-DeadDrop config requireSignature=false
 foreach ($i in 1..60) { if (-not ((curl.exe -s "$url/") -match 'approved senders')) { break }; Start-Sleep 1 }
 
+# Key 4 comes and goes with its setting, and stays the same key.
+curl.exe -sf -o 4.asc "$url/keys/4.asc"
+Check ((curl.exe -s -o NUL -w '%{http_code}' "$url/keys/3.asc") -eq '404') 'key 3 is retired'
+& "$sender\deaddrop-encrypt-cli.exe" 4.asc signed.txt four.pgp
+Check ($LASTEXITCODE -eq 0) 'sender app encrypts to key 4'
+Invoke-DeadDrop config offerP521=false
+foreach ($i in 1..60) { if ((curl.exe -s -o NUL -w '%{http_code}' "$url/keys/4.asc") -eq '404') { break }; Start-Sleep 1 }
+Check ((curl.exe -s -T four.pgp "$url/upload/" | Out-String) -match 'encrypted to key 4') 'key 4 switched off'
+Invoke-DeadDrop config offerP521=true
+foreach ($i in 1..60) { if ((curl.exe -s -o again.asc -w '%{http_code}' "$url/keys/4.asc") -eq '200') { break }; Start-Sleep 1 }
+Check ((Get-FileHash again.asc).Hash -eq (Get-FileHash 4.asc).Hash) 'key 4 is the same again'
+Check ((curl.exe -s -o NUL -w '%{http_code}' -T four.pgp "$url/upload/") -eq '200') 'file for key 4 accepted'
+
 # HTTPS with the bundled Java. This key contains the address of a web server that is no drop box and answers 404 or similar.
 $answer = & "$sender\deaddrop-encrypt-cli.exe" --send "$PSScriptRoot\https-key.asc" signed.txt https.pgp 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 1 -and $answer -match 'no drop box at this address|refused with code|another address|does not come from') "HTTPS works: $answer"

@@ -31,7 +31,7 @@ final class SendersPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final transient App app;
-    private final JTextArea state = new JTextArea();
+    private final JTextArea state = note();
     private final DefaultTableModel rows = new DefaultTableModel(new Object[] {"Name", "Signature", "Fingerprint"}, 0) {
         private static final long serialVersionUID = 1L;
 
@@ -43,6 +43,9 @@ final class SendersPanel extends JPanel {
     private final JTable table = new JTable(rows);
     /** The table has no room for a whole fingerprint. */
     private final JTextField fingerprint = new JTextField();
+    /** Nor for warnings about old kinds of keys. */
+    private final JTextArea about = note();
+    private final JTextArea waitingAbout = note();
     private final JButton rename = new JButton("Rename...");
     private final JButton remove = new JButton("Remove...");
     private transient List<ApprovedSenders.Sender> senders = List.of();
@@ -65,11 +68,6 @@ final class SendersPanel extends JPanel {
         super(new BorderLayout(8, 8));
         this.app = app;
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        state.setEditable(false);
-        state.setOpaque(false);
-        state.setLineWrap(true);
-        state.setWrapStyleWord(true);
-        state.setFont(new JLabel().getFont());
         add(state, BorderLayout.NORTH);
         table.setName("senders");
         table.setPreferredScrollableViewportSize(new Dimension(600, 120));
@@ -91,7 +89,9 @@ final class SendersPanel extends JPanel {
         fingerprint.getAccessibleContext().setAccessibleName("Fingerprint of the selected sender");
         JPanel below = new JPanel(new BorderLayout(6, 8));
         below.add(fingerprint, BorderLayout.NORTH);
-        below.add(buttons, BorderLayout.CENTER);
+        about.setRows(2);
+        below.add(about, BorderLayout.CENTER);
+        below.add(buttons, BorderLayout.SOUTH);
         JPanel approved = new JPanel(new BorderLayout(6, 8));
         approved.add(new JScrollPane(table), BorderLayout.CENTER);
         approved.add(below, BorderLayout.SOUTH);
@@ -107,6 +107,16 @@ final class SendersPanel extends JPanel {
             }
         });
         refresh();
+    }
+
+    private static JTextArea note() {
+        JTextArea note = new JTextArea();
+        note.setEditable(false);
+        note.setOpaque(false);
+        note.setLineWrap(true);
+        note.setWrapStyleWord(true);
+        note.setFont(new JLabel().getFont());
+        return note;
     }
 
     private JPanel waitingPart() {
@@ -125,7 +135,11 @@ final class SendersPanel extends JPanel {
         JPanel part = new JPanel(new BorderLayout(6, 8));
         part.add(waitingState, BorderLayout.NORTH);
         part.add(new JScrollPane(waitingTable), BorderLayout.CENTER);
-        part.add(buttons, BorderLayout.SOUTH);
+        waitingAbout.setRows(2);
+        JPanel below = new JPanel(new BorderLayout(6, 8));
+        below.add(waitingAbout, BorderLayout.CENTER);
+        below.add(buttons, BorderLayout.SOUTH);
+        part.add(below, BorderLayout.SOUTH);
         return part;
     }
 
@@ -150,7 +164,7 @@ final class SendersPanel extends JPanel {
                 waitingRows.setRowCount(0);
                 for (PendingKeys.Waiting one : waiting) {
                     waitingRows.addRow(one.key == null ? new Object[] {one.fileName, "", one.problem}
-                        : new Object[] {one.fileName, one.key.name, one.key.description()
+                        : new Object[] {one.fileName, one.key.name, !one.problem.isEmpty() ? one.problem : one.key.description()
                             + (approvedName(one.key) == null ? "" : ", already approved as " + approvedName(one.key))});
                 }
                 updateButtons();
@@ -217,7 +231,9 @@ final class SendersPanel extends JPanel {
     private void updateButtons() {
         int row = waitingTable.getSelectedRow();
         delete.setEnabled(row >= 0 && row < waiting.size());
-        approve.setEnabled(delete.isEnabled() && waiting.get(row).key != null);
+        approve.setEnabled(delete.isEnabled() && waiting.get(row).problem.isEmpty());
+        waitingAbout.setText(delete.isEnabled() ? String.valueOf(waitingRows.getValueAt(row, 2)) : "");
+        about.setText(table.getSelectedRow() < 0 ? "" : senders.get(table.getSelectedRow()).description());
         rename.setEnabled(table.getSelectedRow() >= 0);
         remove.setEnabled(table.getSelectedRow() >= 0);
         fingerprint.setText(table.getSelectedRow() < 0 ? "Select a sender to see the whole fingerprint"
@@ -237,6 +253,7 @@ final class SendersPanel extends JPanel {
             JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             try {
                 ApprovedSenders.Sender key = ApprovedSenders.read(text.getText());
+                app.senders().checkKind(key);
                 approve(key, key.name, "Approve this sender?");
                 return;
             } catch (IOException e) {

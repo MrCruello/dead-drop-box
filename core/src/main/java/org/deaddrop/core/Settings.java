@@ -30,6 +30,8 @@ public final class Settings {
     public String passwordHash = "";
     /** Lets visitors download the encryption apps from the page. */
     public boolean offerApps = true;
+    /** Offers and accepts key 4, for senders with GnuPG. It is not post-quantum. */
+    public boolean offerP521 = true;
     /** Accepts only files signed by one of the {@link ApprovedSenders}. */
     public boolean requireSignature;
     /** Lets visitors submit their public key for approval. */
@@ -137,8 +139,9 @@ public final class Settings {
         s.outputFolder = p.getProperty("outputFolder", s.outputFolder);
         s.offerApps = Boolean.parseBoolean(p.getProperty("offerApps", "" + s.offerApps));
         try {
-            s.requireSignature = isTrue(p, "requireSignature");
-            s.acceptKeys = isTrue(p, "acceptKeys");
+            s.offerP521 = isTrue(p, "offerP521", "true");
+            s.requireSignature = isTrue(p, "requireSignature", "false");
+            s.acceptKeys = isTrue(p, "acceptKeys", "false");
             s.startMode = StartMode.valueOf(p.getProperty("startMode", s.startMode.name()));
             s.port = Integer.parseInt(p.getProperty("port", "" + s.port));
             s.maxUploadMb = Integer.parseInt(p.getProperty("maxUploadMb", "" + s.maxUploadMb));
@@ -151,8 +154,8 @@ public final class Settings {
     }
 
     /** Strict, because taking a typing mistake for "false" could open the drop box to everyone. */
-    private static boolean isTrue(Properties p, String name) {
-        String value = p.getProperty(name, "false");
+    private static boolean isTrue(Properties p, String name, String missing) {
+        String value = p.getProperty(name, missing);
         if (!value.equals("true") && !value.equals("false")) {
             throw new IllegalArgumentException(name + " must be true or false");
         }
@@ -171,6 +174,7 @@ public final class Settings {
         p.setProperty("username", username);
         p.setProperty("passwordHash", passwordHash);
         p.setProperty("offerApps", "" + offerApps);
+        p.setProperty("offerP521", "" + offerP521);
         p.setProperty("requireSignature", "" + requireSignature);
         p.setProperty("acceptKeys", "" + acceptKeys);
         p.setProperty("maxUploadMb", "" + maxUploadMb);

@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import org.bouncycastle.bcpg.ArmoredOutputStream;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
+import org.bouncycastle.bcpg.SignatureSubpacketTags;
 import org.bouncycastle.bcpg.SymmetricKeyAlgorithmTags;
 import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.openpgp.PGPEncryptedDataGenerator;
@@ -28,6 +29,10 @@ import org.bouncycastle.openpgp.PGPPublicKeyRing;
 import org.bouncycastle.openpgp.PGPSignature;
 import org.bouncycastle.openpgp.PGPSignatureGenerator;
 import org.bouncycastle.openpgp.PGPSignatureSubpacketGenerator;
+import org.bouncycastle.openpgp.api.KeyPairGeneratorCallback;
+import org.bouncycastle.openpgp.api.OpenPGPKeyGenerator;
+import org.bouncycastle.openpgp.api.SignatureParameters;
+import org.bouncycastle.openpgp.api.bc.BcOpenPGPImplementation;
 import org.bouncycastle.openpgp.operator.PGPContentSignerBuilder;
 import org.bouncycastle.openpgp.operator.PGPKeyPairGenerator;
 import org.bouncycastle.openpgp.operator.bc.BcPGPContentSignerBuilder;
@@ -150,7 +155,7 @@ class SignatureTest {
     static PGPKeyPair pair(int daysAgo) throws Exception {
         PGPKeyPairGenerator generator = new BcPGPKeyPairGeneratorProvider()
             .get(4, new Date(System.currentTimeMillis() - daysAgo * DAY));
-        return generator.generateLegacyEd25519KeyPair();
+        return generator.generateNistP521ECDSAKeyPair();
     }
 
     /** Makes a certificate for a v4 key. */
@@ -281,7 +286,7 @@ class SignatureTest {
     void refusesFilesPassedOnByTheirRecipient() throws Exception {
         PGPKeyPair key = pair(1);
         ApprovedSenders senders = approve(certificate(key));
-        PGPPublicKey stranger = KeyFactory.generate(KeyKind.CURVE25519, "Mallory's box").getPublicKey();
+        PGPPublicKey stranger = KeyFactory.generate(KeyKind.P521, "Mallory's box").getPublicKey();
         PGPPublicKeyRing box = new PGPPublicKeyRing(new org.bouncycastle.bcpg.ArmoredInputStream(new ByteArrayInputStream(
             Fixture.key(KeyKind.PQ_HIGH).armoredPublicKey.getBytes())),
             new org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator());
@@ -306,7 +311,7 @@ class SignatureTest {
         // Valid for one day and two seconds, of which one day is over.
         String certificate = certificate(key, HashAlgorithmTags.SHA512, DAY / 1000 + 2, KeyFlags.SIGN_DATA, null, false);
         ApprovedSenders senders = approve(certificate);
-        byte[] message = new Forge(key).build(KeyKind.CURVE25519);
+        byte[] message = new Forge(key).build(KeyKind.P521);
         Thread.sleep(3000);
         assertRefused("not signed by an approved sender", message, senders);
         assertEquals("expired or no longer accepted", senders.list().get(0).description());
@@ -314,6 +319,114 @@ class SignatureTest {
         senders.approve(ApprovedSenders.read(certificate(key)), "Test");
         assertEquals("Test", receive(message, senders));
         assertEquals(1, senders.list().size());
+    }
+
+    // ---- Old and new kinds of keys
+
+    /** @return a key pair, and the certificate for it */
+    private static Object[] sender(String kind) throws Exception {
+        PGPKeyPairGenerator v4 = new BcPGPKeyPairGeneratorProvider().get(4, new Date(System.currentTimeMillis() - DAY));
+        PGPKeyPair pair;
+        switch (kind) {
+            case "ML-DSA-65+Ed25519": return v6(g -> g.generateMLDSA65Ed25519KeyPair(), null);
+            case "SLH-DSA-SHAKE-128f": return v6(g -> g.generateSLHDSAShake128fKeyPair(), null);
+            case "Ed448": return v6(g -> g.generateEd448KeyPair(), null);
+            case "Ed25519": pair = v4.generateLegacyEd25519KeyPair(); break;
+            case "Ed25519 v6": return v6(g -> g.generateEd25519KeyPair(), null);
+            case "RSA 3072": pair = v4.generateRsaKeyPair(3072); break;
+            case "RSA 2048": pair = v4.generateRsaKeyPair(2048); break;
+            case "RSA 1024": pair = v4.generateRsaKeyPair(1024); break;
+            case "ECDSA P-256": pair = v4.generateNistP256ECDSAKeyPair(); break;
+            case "ECDSA P-384": pair = v4.generateNistP384ECDSAKeyPair(); break;
+            case "ECDSA P-521": pair = v4.generateNistP521ECDSAKeyPair(); break;
+            case "ECDSA brainpoolP512r1": pair = v4.generateBrainpoolP512r1ECDSAKeyPair(); break;
+            case "ECDSA secp256k1":
+                pair = v4.generateECDSAKeyPair(new org.bouncycastle.asn1.ASN1ObjectIdentifier("1.3.132.0.10"));
+                break;
+            case "ECDSA P-521, vouched for by Ed25519":
+                pair = v4.generateNistP521ECDSAKeyPair();
+                return new Object[] {pair, certificate(v4.generateLegacyEd25519KeyPair(), HashAlgorithmTags.SHA512, 0,
+                    KeyFlags.CERTIFY_OTHER, pair, true)};
+            case "ML-DSA-87+Ed448, vouched for by Ed25519":
+                return v6(g -> g.generateEd25519KeyPair(), g -> g.generateMLDSA87Ed448KeyPair());
+            default: throw new IllegalArgumentException(kind);
+        }
+        return new Object[] {pair, certificate(pair)};
+    }
+
+    /** @return the key pair that signs, and the certificate */
+    private static Object[] v6(KeyPairGeneratorCallback primary, KeyPairGeneratorCallback subkey) throws Exception {
+        PGPKeyPair[] signs = new PGPKeyPair[1];
+        OpenPGPKeyGenerator.WithPrimaryKey key = new OpenPGPKeyGenerator(new BcOpenPGPImplementation(), 6, true,
+            new Date(System.currentTimeMillis() - DAY)).withPrimaryKey(g -> signs[0] = primary.generateFrom(g),
+                SignatureParameters.Callback.Util.modifyHashedSubpackets(facts -> {
+                    facts.removePacketsOfType(SignatureSubpacketTags.KEY_FLAGS);
+                    facts.setKeyFlags(true, KeyFlags.CERTIFY_OTHER | (subkey == null ? KeyFlags.SIGN_DATA : 0));
+                    return facts;
+                })).addUserId("Test");
+        if (subkey != null) {
+            key.addSigningSubkey(g -> signs[0] = subkey.generateFrom(g));
+        }
+        return new Object[] {signs[0], armor(key.build().getPGPSecretKeyRing().toCertificate())};
+    }
+
+    private String receiveAt(long time, byte[] message, ApprovedSenders senders) throws Exception {
+        return new Decryptor(Fixture.KEYS, senders.list(), new Date(time)).decrypt(
+            Files.write(dir.resolve("m"), message).toFile(), OutputStream.nullOutputStream(), 10_000_000).sender;
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = ';', value = {
+        "ML-DSA-65+Ed25519; new; (post-quantum)", "SLH-DSA-SHAKE-128f; new; (post-quantum)",
+        "Ed448; new; (not post-quantum)", "RSA 3072; new; (not post-quantum)",
+        "ECDSA P-384; new; (not post-quantum)", "ECDSA P-521; new; (not post-quantum)",
+        "RSA 2048; stays; (not post-quantum). Old kind: ask for a new key",
+        "Ed25519; ends; (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key",
+        "Ed25519 v6; ends; (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key",
+        "ECDSA P-256; ends; (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key",
+        "ECDSA secp256k1; ends; (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key",
+        "ECDSA brainpoolP512r1; ends; (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key",
+        "ECDSA P-521, vouched for by Ed25519; ends; (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key",
+        "ML-DSA-87+Ed448, vouched for by Ed25519; ends; (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key"})
+    void oldKindsEndAndAreNotApprovedAnew(String kind, String rule, String note) throws Exception {
+        Object[] made = sender(kind);
+        byte[] message = new Forge((PGPKeyPair) made[0]).build(KeyKind.PQ_HYBRID);
+        ApprovedSenders.Sender key = ApprovedSenders.read((String) made[1]);
+        assertEquals(kind.replace(" v6", "") + " " + note, key.description());
+        ApprovedSenders senders = new ApprovedSenders(dir.toFile());
+        PendingKeys pending = new PendingKeys(Fixture.folder(Files.createDirectories(dir.resolve("out"))));
+        pending.add(key, "test.asc", dir.toFile());
+        if (rule.equals("new")) {
+            senders.checkKind(key);
+            assertEquals("", pending.list(senders).get(0).problem);
+            senders.approve(key, "Test");
+        } else {
+            assertEquals(PublicKeyException.Reason.OUTDATED,
+                assertThrows(PublicKeyException.class, () -> senders.approve(key, "Test")).reason);
+            assertTrue(senders.list().isEmpty());
+            PendingKeys.Waiting waiting = pending.list(senders).get(0);
+            assertTrue(waiting.problem.contains("old kind") && waiting.key != null, waiting.problem);
+            Fixture.approveLikeEarlierVersions(dir.toFile(), key, "Test");
+            // The same key again, for example after its owner extended it.
+            senders.checkKind(key);
+            assertEquals("", pending.list(senders).get(0).problem);
+            senders.approve(key, "Test");
+        }
+        assertEquals("Test", receive(message, senders));
+        assertEquals("Test", receiveAt(Strength.OUTDATED_ENDS - 1, message, senders));
+        if (rule.equals("ends")) {
+            assertThrows(RejectedException.class, () -> receiveAt(Strength.OUTDATED_ENDS, message, senders));
+        } else {
+            assertEquals("Test", receiveAt(Strength.OUTDATED_ENDS, message, senders));
+        }
+    }
+
+    @Test
+    void oldKindsEndAtTheRightMoment() throws Exception {
+        assertEquals("2028-01-01T00:00:00Z", java.time.Instant.ofEpochMilli(Strength.OUTDATED_ENDS).toString());
+        Object[] tooShort = sender("RSA 1024");
+        assertTrue(assertThrows(IOException.class, () -> ApprovedSenders.read((String) tooShort[1])).getMessage()
+            .contains("cannot sign"));
     }
 
     // ---- The list
@@ -335,8 +448,8 @@ class SignatureTest {
         }
         String good = certificate(key, HashAlgorithmTags.SHA512, 0, KeyFlags.CERTIFY_OTHER, subkey, true);
         ApprovedSenders senders = approve(good);
-        assertEquals("Test", receive(new Forge(subkey).build(KeyKind.CURVE25519), senders));
-        assertRefused("not signed by an approved sender", new Forge(key).build(KeyKind.CURVE25519), senders);
+        assertEquals("Test", receive(new Forge(subkey).build(KeyKind.P521), senders));
+        assertRefused("not signed by an approved sender", new Forge(key).build(KeyKind.P521), senders);
 
         assertTrue(assertThrows(IOException.class, () -> ApprovedSenders.read(ALICE_KEY.privateKey)).getMessage()
             .contains("private key"));

@@ -56,11 +56,18 @@ public final class SigningKey {
     public final String description;
     /** False when the file is not protected by a passphrase. */
     public final boolean locked;
+    /** Why its owner should create a new one, or empty. */
+    public final String warning;
     private final OpenPGPKey.OpenPGPSecretKey secret;
     private final OpenPGPKey key;
 
     private SigningKey(String name, String fingerprint, String description, OpenPGPKey.OpenPGPSecretKey secret,
                        OpenPGPKey key) {
+        Strength strength = SigningKeys.strength(key, secret.getPGPPublicKey());
+        this.warning = !strength.isWorseThan(Strength.ACCEPTABLE) ? ""
+            : "Your signing key is of an old kind. Drop boxes no longer approve new senders with such a key"
+                + (strength == Strength.OUTDATED ? ", and refuse it from everyone after 31 December 2027" : "")
+                + ". Create a new signing key.";
         this.key = key;
         this.name = name;
         this.fingerprint = fingerprint;
@@ -156,8 +163,8 @@ public final class SigningKey {
     }
 
     private static boolean isBetter(PGPPublicKey a, PGPPublicKey b) {
-        if (b == null || SigningKeys.isPostQuantum(a) != SigningKeys.isPostQuantum(b)) {
-            return b == null || SigningKeys.isPostQuantum(a);
+        if (b == null || Strength.of(a) != Strength.of(b)) {
+            return b == null || Strength.of(b).isWorseThan(Strength.of(a));
         }
         return !a.getCreationTime().before(b.getCreationTime());
     }

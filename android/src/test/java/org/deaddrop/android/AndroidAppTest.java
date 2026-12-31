@@ -118,6 +118,8 @@ public class AndroidAppTest {
         ((Switch) activity.findViewById(R.id.start_boot)).setChecked(true);
         assertTrue(((Switch) activity.findViewById(R.id.offer_apps)).isChecked());
         ((Switch) activity.findViewById(R.id.offer_apps)).setChecked(false);
+        assertTrue(((Switch) activity.findViewById(R.id.offer_p521)).isChecked());
+        ((Switch) activity.findViewById(R.id.offer_p521)).setChecked(false);
         assertFalse(((Switch) activity.findViewById(R.id.accept_keys)).isChecked());
         ((Switch) activity.findViewById(R.id.accept_keys)).setChecked(true);
         activity.findViewById(R.id.save).performClick();
@@ -128,6 +130,7 @@ public class AndroidAppTest {
         Settings s = app.settings();
         assertEquals(9090, s.port);
         assertFalse(s.offerApps);
+        assertFalse(s.offerP521);
         assertTrue(s.acceptKeys);
         assertEquals("/drop", s.pathPrefix);
         assertEquals("alice", s.username);

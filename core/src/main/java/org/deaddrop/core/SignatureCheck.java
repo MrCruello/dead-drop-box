@@ -43,7 +43,7 @@ final class SignatureCheck {
     private final Map<Integer, Pending> pending = new LinkedHashMap<>();
 
     /** @param announced what stands in front of the file, or null when it is not signed */
-    SignatureCheck(PGPOnePassSignatureList announced, List<ApprovedSenders.Sender> senders)
+    SignatureCheck(PGPOnePassSignatureList announced, List<ApprovedSenders.Sender> senders, Date now)
         throws RejectedException, PGPException {
         if (announced == null || announced.isEmpty()) {
             throw new RejectedException("not signed");
@@ -54,9 +54,9 @@ final class SignatureCheck {
         }
         for (int i = 0; i < count; i++) {
             PGPOnePassSignature signature = announced.get(i);
-            Pending found = find(signature, senders);
+            Pending found = find(signature, senders, now);
             if (found != null && isDocument(signature.getSignatureType())
-                && POLICY.isAcceptableDocumentSignatureHashAlgorithm(signature.getHashAlgorithm(), new Date())) {
+                && POLICY.isAcceptableDocumentSignatureHashAlgorithm(signature.getHashAlgorithm(), now)) {
                 signature.init(new BcPGPContentVerifierBuilderProvider(), found.key);
                 pending.put(i, found);
             }
@@ -67,14 +67,14 @@ final class SignatureCheck {
         }
     }
 
-    private static Pending find(PGPOnePassSignature signature, List<ApprovedSenders.Sender> senders) {
+    private static Pending find(PGPOnePassSignature signature, List<ApprovedSenders.Sender> senders, Date now) {
         KeyIdentifier wanted = signature.getKeyIdentifier();
         for (ApprovedSenders.Sender sender : senders) {
             // The cheap test first: judging whether a key may sign takes several signature checks.
             if (wanted.isWildcard() || sender.ring.getPublicKey(wanted) == null) {
                 continue;
             }
-            for (PGPPublicKey key : sender.signingKeys()) {
+            for (PGPPublicKey key : sender.signingKeys(now)) {
                 if (wanted.matchesExplicit(key.getKeyIdentifier())) {
                     return new Pending(sender, key, signature);
                 }

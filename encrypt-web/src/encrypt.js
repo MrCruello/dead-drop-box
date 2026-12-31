@@ -2,6 +2,7 @@
 import { aeskw, cfb } from '@noble/ciphers/aes.js';
 import { x25519 } from '@noble/curves/ed25519.js';
 import { x448 } from '@noble/curves/ed448.js';
+import { p521 } from '@noble/curves/nist.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha1 } from '@noble/hashes/legacy.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -38,17 +39,27 @@ function pkeskV6(key, sessionKey) {
     point, cipherText, [wrapped.length], wrapped);
 }
 
+/** @returns the shared secret, and the point as an OpenPGP number: its length in bits, then a prefix and the coordinates */
+function agree({ curve, ecc }) {
+  if (curve !== p521) {
+    const { share, point } = ephemeral(curve, ecc);
+    return { share, point: concat(number(263, 2), [0x40], point) };
+  }
+  const secret = p521.utils.randomSecretKey();
+  // Throws when their point is not on the curve. The x coordinate, behind one octet for the sign, keeps leading zeros.
+  const share = p521.getSharedSecret(secret, ecc).subarray(1);
+  return { share, point: concat(number(1059, 2), p521.getPublicKey(secret, false)) };
+}
+
 function pkeskV3(key, sessionKey) {
-  const { share, point } = ephemeral(x25519, key.ecc);
-  const oid = [0x2b, 0x06, 0x01, 0x04, 0x01, 0x97, 0x55, 0x01, 0x05, 0x01];
-  const wrapKey = key.hash(concat([0, 0, 0, 1], share, [oid.length], oid, [ECDH], [key.kdf.length], key.kdf,
+  const { share, point } = agree(key);
+  const wrapKey = key.hash(concat([0, 0, 0, 1], share, [key.oid.length], key.oid, [ECDH], [key.kdf.length], key.kdf,
     text('Anonymous Sender    '), key.subkeyFingerprint)).subarray(0, key.wrapBytes);
   const checksum = sessionKey.reduce((sum, b) => (sum + b) % 65536, 0);
   const plain = concat([AES_256], sessionKey, number(checksum, 2));
   const pad = 8 - (plain.length % 8);
   const wrapped = aeskw(wrapKey).encrypt(concat(plain, new Uint8Array(pad).fill(pad)));
-  return packet(1, [3], key.subkeyFingerprint.subarray(12), [ECDH], number(263, 2), [0x40], point,
-    [wrapped.length], wrapped);
+  return packet(1, [3], key.subkeyFingerprint.subarray(12), [ECDH], point, [wrapped.length], wrapped);
 }
 
 /** The first octets of the literal data packet, before the file content. */

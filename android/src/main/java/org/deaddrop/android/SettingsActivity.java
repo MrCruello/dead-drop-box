@@ -47,6 +47,7 @@ public class SettingsActivity extends Activity {
             set(R.id.max_decrypted, "" + s.maxDecryptedMb);
             ((Switch) findViewById(R.id.restricted)).setChecked(s.isRestricted());
             ((Switch) findViewById(R.id.offer_apps)).setChecked(s.offerApps);
+            ((Switch) findViewById(R.id.offer_p521)).setChecked(s.offerP521);
             ((Switch) findViewById(R.id.require_signature)).setChecked(s.requireSignature);
             ((Switch) findViewById(R.id.accept_keys)).setChecked(s.acceptKeys);
             ((Switch) findViewById(R.id.start_boot)).setChecked(s.startMode == StartMode.BOOT);
@@ -118,7 +119,8 @@ public class SettingsActivity extends Activity {
         next.pathPrefix = get(R.id.prefix);
         next.trustedProxies = get(R.id.proxies);
         next.offerApps = ((Switch) findViewById(R.id.offer_apps)).isChecked();
-        next.acceptKeys = ((Switch) findViewById(R.id.accept_keys)).isChecked();
+        next.offerP521 = ((Switch) findViewById(R.id.offer_p521)).isChecked();
+        next.acceptKeys =((Switch) findViewById(R.id.accept_keys)).isChecked();
         next.startMode = boot ? StartMode.BOOT : StartMode.OFF;
         try {
             next.port = Integer.parseInt(get(R.id.port));

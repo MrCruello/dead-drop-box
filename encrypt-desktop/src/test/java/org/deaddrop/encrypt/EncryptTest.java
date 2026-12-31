@@ -35,7 +35,7 @@ class EncryptTest {
 
     @BeforeAll
     static void createKeys() throws Exception {
-        keys = new KeyVault(keyDir.toFile(), PLAIN).loadOrCreate("Dead drop box", m -> { });
+        keys = new KeyVault(keyDir.toFile(), PLAIN).loadOrCreate(new org.deaddrop.core.Settings(), m -> { });
     }
 
     private static final SecretProtector PLAIN = new SecretProtector() {
@@ -47,6 +47,20 @@ class EncryptTest {
                 return stored.clone();
             }
     };
+
+    /** Key 3 of a drop box before version 1.6, created for tests and thrown away. */
+    private static final String RETIRED = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n"
+        + "\n"
+        + "mDMEazGkFhYJKwYBBAHaRw8BAQdAf3k5A15hAguixAtevcqB0QeOy8NG+JH5lv7Z\n"
+        + "U+gYv3W0DURlYWQgZHJvcCBib3jCgwQTFgoAKwWCazGkFgKbAwMLCQcDFQoIAh4B\n"
+        + "FiEEbqBHCuR9DAHw1jKN0CJ0gtps2X0ACgkQ0CJ0gtps2X3BWAD9G+mVB0kdF0kc\n"
+        + "jxsYKkQxjEiy8Jw/j9gpvacP3CacG3UA/2utcBVuLycTvmNa1vquftr10m4ftpCn\n"
+        + "jksPZ3dTKXsGuDgEazGkFhIKKwYBBAGXVQEFAQEHQCpXQTnwErkmuHwanY1DNEfO\n"
+        + "h0GRpa0sBmjcB4pyqMNXAwEIB8J4BBgWCgAgBYJrMaQWApsMFiEEbqBHCuR9DAHw\n"
+        + "1jKN0CJ0gtps2X0ACgkQ0CJ0gtps2X3HQwEAvBzc8LKuVAo60DqgLn0SRZWblr50\n"
+        + "+svVh3yhC27DTqUA/2mfwy9LFxIQdVwDCoVepVmTt/J+FaFYlRH5YVLs1g4F\n"
+        + "=QjA7\n"
+        + "-----END PGP PUBLIC KEY BLOCK-----\n";
 
     /** Null accepts everyone. */
     private List<ApprovedSenders.Sender> senders;
@@ -75,7 +89,7 @@ class EncryptTest {
 
     @Test
     void neverOverwritesAndLeavesNothingBehind() throws Exception {
-        Path key = Files.writeString(dir.resolve("3.asc"), keys.get(2).armoredPublicKey);
+        Path key = Files.writeString(dir.resolve("4.asc"), keys.get(2).armoredPublicKey);
         Path file = Files.writeString(dir.resolve("a"), "hello");
         Path out = Files.writeString(dir.resolve("a.pgp"), "mine");
         assertEquals(1, Main.run(new String[] {key.toString(), file.toString()}));
@@ -157,7 +171,7 @@ class EncryptTest {
             org.deaddrop.core.Settings settings = new org.deaddrop.core.Settings();
             settings.publicUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             Path with = Files.createDirectory(dir.resolve("with"));
-            keys = new KeyVault(with.toFile(), PLAIN).loadOrCreate(settings.validate().keyName(), m -> { });
+            keys = new KeyVault(with.toFile(), PLAIN).loadOrCreate(settings.validate(), m -> { });
             String key = Files.writeString(dir.resolve("1.asc"), keys.get(0).armoredPublicKey).toString();
             String file = Files.writeString(dir.resolve("a.txt"), "hello").toString();
             assertEquals(0, run("12345678", "--new-key", "Bob", dir.toString()));
@@ -215,6 +229,13 @@ class EncryptTest {
         assertEquals(2, choice.getItemCount());
         assertEquals("ML-KEM-1024+X448", choice.getItemAt(0));
         assertEquals(keys.get(0).fingerprint, EncryptTest.<JTextArea>find(panel[0], "fingerprint").getText());
+        JTextArea warning = find(panel[0], "warning");
+        assertEquals("", warning.getText());
+        SwingUtilities.invokeAndWait(() -> text.setText(RETIRED));
+        for (int i = 0; i < 200 && warning.getText().isEmpty(); i++) {
+            Thread.sleep(50);
+        }
+        assertTrue(warning.getText().contains("old kind") && warning.isVisible(), warning.getText());
         SwingUtilities.invokeAndWait(() -> text.setText("nonsense"));
         assertFalse(encrypt.isEnabled());
         Thread.sleep(1000);

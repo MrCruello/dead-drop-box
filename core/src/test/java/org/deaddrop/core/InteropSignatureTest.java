@@ -54,7 +54,7 @@ class InteropSignatureTest extends Interop {
 
     private void assertSignedBy(String publicKey, String name, File message, byte[] data) throws Exception {
         ApprovedSenders senders = new ApprovedSenders(dir.resolve("box").toFile());
-        senders.approve(ApprovedSenders.read(publicKey), name);
+        Fixture.approveLikeEarlierVersions(dir.resolve("box").toFile(), ApprovedSenders.read(publicKey), name);
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         assertEquals(name, new Decryptor(Fixture.KEYS, senders.list()).decrypt(message, out, 10_000_000).sender);
         assertArrayEquals(data, out.toByteArray());
@@ -155,7 +155,7 @@ class InteropSignatureTest extends Interop {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ed25519", "rsa3072", "nistp256"})
+    @ValueSource(strings = {"ed25519", "rsa3072", "nistp256", "nistp384", "nistp521"})
     void gnupgSignsForUsAndConfirmsOurSignatures(String algorithm) throws Exception {
         assumeTrue(new File("/usr/bin/gpg").exists(), "gpg not installed");
         File log = dir.resolve("log").toFile();
@@ -171,7 +171,7 @@ class InteropSignatureTest extends Interop {
         assertEquals("Bob", ApprovedSenders.read(Files.readAllBytes(binary.toPath())).name);
         assertTrue(ApprovedSenders.read(read(sender)).description().contains("not post-quantum"));
 
-        File cert = file("box.asc", Fixture.key(KeyKind.CURVE25519).armoredPublicKey.getBytes());
+        File cert = file("box.asc", Fixture.key(KeyKind.P521).armoredPublicKey.getBytes());
         run(cert, log, "gpg", "--batch", "--import");
         byte[] data = "line one\nline two \r\nend".repeat(3000).getBytes();
         File message = dir.resolve("m.gpg").toFile();

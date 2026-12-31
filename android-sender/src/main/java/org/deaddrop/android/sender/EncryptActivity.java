@@ -218,7 +218,8 @@ public class EncryptActivity extends Activity {
     private void showSigner(Uri uri, SigningKey key) {
         signKey = uri;
         ((TextView) findViewById(R.id.sign_owner)).setText(uri == null ? getString(R.string.not_signing)
-            : key == null ? getString(R.string.sign_key_again) : getString(R.string.signing_as, key.name, key.fingerprint));
+            : key == null ? getString(R.string.sign_key_again) : getString(R.string.signing_as, key.name, key.fingerprint)
+                + (key.warning.isEmpty() ? "" : "\n\n" + key.warning));
         ((TextView) findViewById(R.id.passphrase)).setText("");
         findViewById(R.id.sign_details).setVisibility(uri == null ? View.GONE : View.VISIBLE);
         showSendButtons();
@@ -390,6 +391,9 @@ public class EncryptActivity extends Activity {
         if (position < recipients.size()) {
             chosen = recipients.get(position).fingerprint;
             ((TextView) findViewById(R.id.fingerprint)).setText(chosen);
+            String warning = recipients.get(position).warning;
+            ((TextView) findViewById(R.id.key_warning)).setText(warning);
+            findViewById(R.id.key_warning).setVisibility(warning.isEmpty() ? View.GONE : View.VISIBLE);
             showSendButtons();
         }
     }

@@ -1,6 +1,7 @@
-// Reads OpenPGP public keys (RFC 9580, RFC 9980) of the three kinds a drop box publishes.
-import { ed25519 } from '@noble/curves/ed25519.js';
+// Reads OpenPGP public keys (RFC 9580, RFC 9980) of the kinds a drop box publishes, also Curve25519 of older versions.
+import { ed25519, x25519 } from '@noble/curves/ed25519.js';
 import { ed448 } from '@noble/curves/ed448.js';
+import { p521 } from '@noble/curves/nist.js';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { concat, number, Reader } from './bytes.js';
 import { dearmor, group, HASHES, packets, PUBLIC_KEY, readKey, SIGNATURE, USER_ID } from './packets.js';
@@ -13,17 +14,23 @@ const SUBKEY = 14;
 // Exactly what a drop box writes, so no other text in a key can become an address. Same as in DropAddress.java.
 const ADDRESS = /^Dead drop box \((https?:\/\/(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\])(?::([0-9]{1,5}))?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%-]*)*)\)$/;
 
-const NAMES = new Map([
-  [MLKEM1024_X448, 'ML-KEM-1024+X448'],
-  [MLKEM768_X25519, 'ML-KEM-768+X25519'],
-  [ECDH, 'Curve25519 (not post-quantum)'],
-]);
+const HIGH = 'ML-KEM-1024+X448';
+const HYBRID = 'ML-KEM-768+X25519';
+const P521 = 'P-521 (not post-quantum)';
+const CURVE25519 = 'Curve25519 (not post-quantum)';
 /** The strongest first. */
-const ORDER = [...NAMES.keys()];
+const ORDER = [HIGH, HYBRID, P521, CURVE25519];
+const ENCRYPTION = new Set([MLKEM1024_X448, MLKEM768_X25519, ECDH]);
 
 const ED25519_OID = [0x2b, 0x06, 0x01, 0x04, 0x01, 0xda, 0x47, 0x0f, 0x01];
 const CURVE25519_OID = [0x2b, 0x06, 0x01, 0x04, 0x01, 0x97, 0x55, 0x01, 0x05, 0x01];
+const P521_OID = [0x2b, 0x81, 0x04, 0x00, 0x23];
+/** An uncompressed point: 0x04 and two coordinates of 66 octets. */
+const P521_POINT = 133;
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+// Same text as in Encryptor.java.
+const OLD_KIND = 'This key is of an old kind that is no longer recommended, and newer drop boxes refuse it. '
+  + 'Get the current public key from the drop box page.';
 
 function subpackets(data) {
   const reader = new Reader(data);
@@ -88,6 +95,11 @@ function verifies(signature, primary, ...signed) {
         const point = key.mpi(33);
         return point[0] === 0x40 && ed25519.verify(concat(value.mpi(32), value.mpi(32)), digest, point.subarray(1));
       }
+      case 19: {
+        if (!same(key.bytes(key.number(1)), P521_OID)) return false;
+        // Other programs do not keep the second number in its lower half, so it must not be required.
+        return p521.verify(concat(value.mpi(66), value.mpi(66)), digest, key.mpi(P521_POINT), { prehash: false, lowS: false });
+      }
       default:
         return false;
     }
@@ -145,7 +157,7 @@ function readCertificate(data, now) {
       // Not worth verifying: whoever could add a false revocation could also swap the whole key.
       if (signature.type === 0x20) throw new Error('This public key has been revoked by its owner');
       if (signature.type === 0x28 && subkey) subkey.revoked = true;
-      if (signature.type === 0x18 && subkey && NAMES.has(subkey.key.algorithm)) {
+      if (signature.type === 0x18 && subkey && ENCRYPTION.has(subkey.key.algorithm)) {
         if (verifies(signature, primary, primary.hashed, subkey.key.hashed)) subkey.bindings.push(signature);
       } else if (signature.type === 0x1f && !subkey && !user) {
         if (verifies(signature, primary, primary.hashed)) owner.push(signature);
@@ -169,7 +181,7 @@ function readCertificate(data, now) {
     const binding = current(bindings, key.created, now);
     const flags = binding?.info.get(KEY_FLAGS)?.[0] ?? 0;
     if (!revoked && flags & 0x0c && key.version === primary.version) {
-      return { ...encryptionKey(key), description: NAMES.get(key.algorithm), fingerprint: group(primary.fingerprint), address,
+      return { ...encryptionKey(key), fingerprint: group(primary.fingerprint), address,
         primary: { version: primary.version, fingerprint: primary.fingerprint } };
     }
   }
@@ -180,25 +192,29 @@ function encryptionKey(key) {
   const reader = new Reader(key.material);
   const base = { version: key.version, algorithm: key.algorithm, subkeyFingerprint: key.fingerprint };
   if (key.algorithm === ECDH) {
-    if (key.version !== 4 || !same(reader.bytes(reader.number(1)), CURVE25519_OID)) {
+    const oid = reader.bytes(reader.number(1));
+    const nist = same(oid, P521_OID);
+    if (key.version !== 4 || (!nist && !same(oid, CURVE25519_OID))) {
       throw new Error('This kind of public key is not supported');
     }
-    const point = reader.mpi(33);
+    const point = reader.mpi(nist ? P521_POINT : 33);
     const kdf = reader.bytes(reader.number(1));
     reader.end();
     const hash = HASHES.get(kdf[1]);
     const wrapBits = { 7: 16, 8: 24, 9: 32 }[kdf[2]];
-    if (point[0] !== 0x40 || kdf.length !== 3 || kdf[0] !== 1 || !hash || !wrapBits) {
+    if (point[0] !== (nist ? 0x04 : 0x40) || kdf.length !== 3 || kdf[0] !== 1 || !hash || !wrapBits) {
       throw new Error('This kind of public key is not supported');
     }
-    return { ...base, ecc: point.subarray(1), kdf, hash: hash.run, wrapBytes: wrapBits };
+    const shared = { ...base, oid, kdf, hash: hash.run, wrapBytes: wrapBits };
+    return nist ? { ...shared, description: P521, curve: p521, ecc: point }
+      : { ...shared, description: CURVE25519, curve: x25519, ecc: point.subarray(1), warning: OLD_KIND };
   }
   if (key.version !== 6) throw new Error('This kind of public key is not supported');
   const high = key.algorithm === MLKEM1024_X448;
   const ecc = reader.bytes(high ? 56 : 32);
   const mlkem = reader.bytes(high ? 1568 : 1184);
   reader.end();
-  return { ...base, ecc, mlkem };
+  return { ...base, description: high ? HIGH : HYBRID, ecc, mlkem };
 }
 
 /** Reads all usable public keys in the text, the strongest first. */
@@ -206,5 +222,5 @@ export function readKeys(armored, now = Math.floor(Date.now() / 1000)) {
   const blocks = armored.match(/-----BEGIN PGP PUBLIC KEY BLOCK-----[^]*?-----END PGP PUBLIC KEY BLOCK-----/g) ?? [];
   const found = blocks.map((block) => readCertificate(dearmor(block), now)).filter(Boolean);
   if (!found.length) throw new Error('No usable OpenPGP public key found');
-  return found.sort((a, b) => ORDER.indexOf(a.algorithm) - ORDER.indexOf(b.algorithm));
+  return found.sort((a, b) => ORDER.indexOf(a.description) - ORDER.indexOf(b.description));
 }

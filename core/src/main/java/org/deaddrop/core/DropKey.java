@@ -26,6 +26,7 @@ public final class DropKey {
         }
     }
 
+    /** Null for the retired key 3, which is never offered. */
     public final KeyKind kind;
     /** ASCII-armored public key, exactly as published. */
     public final String armoredPublicKey;
@@ -51,7 +52,7 @@ public final class DropKey {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ArmoredOutputStream.Builder armor = ArmoredOutputStream.builder().clearHeaders();
         // RFC 9580 advises against the CRC with v6 keys; older tools such as GnuPG still expect it with v4.
-        armor.enableCRC(kind == KeyKind.CURVE25519);
+        armor.enableCRC(ring.getPublicKey().getVersion() == 4);
         try (ArmoredOutputStream out = armor.build(bytes)) {
             for (PGPPublicKey key : publicKeys) {
                 key.encode(out);

@@ -35,6 +35,8 @@ public final class Encryptor {
         public final String description;
         /** The drop box's web address, or null when its key does not contain one. */
         public final String address;
+        /** Why another key would be better, or empty. */
+        public final String warning;
         final PGPPublicKey primaryKey;
         final PGPPublicKey encryptionKey;
 
@@ -45,6 +47,7 @@ public final class Encryptor {
             this.primaryKey = primaryKey;
             this.encryptionKey = encryptionKey;
             this.address = address;
+            this.warning = Strength.of(encryptionKey).isWorseThan(Strength.ACCEPTABLE) ? OLD_KIND : "";
         }
 
         @Override
@@ -53,6 +56,8 @@ public final class Encryptor {
         }
     }
 
+    private static final String OLD_KIND = "This key is of an old kind that is no longer recommended, and newer drop"
+        + " boxes refuse it. Get the current public key from the drop box page.";
     private static final Pattern BLOCK = Pattern.compile(
         "-----BEGIN PGP PUBLIC KEY BLOCK-----.*?-----END PGP PUBLIC KEY BLOCK-----", Pattern.DOTALL);
 
@@ -73,7 +78,7 @@ public final class Encryptor {
                 if (!usable.isEmpty()) {
                     PGPPublicKey key = usable.get(0).getPGPPublicKey();
                     found.add(new Recipient(Fingerprint.group(certificate.getFingerprint()),
-                        describe(key.getAlgorithm()), certificate.getPrimaryKey().getPGPPublicKey(), key,
+                        describe(key), certificate.getPrimaryKey().getPGPPublicKey(), key,
                         address(certificate)));
                 }
             } catch (RuntimeException e) {
@@ -83,7 +88,7 @@ public final class Encryptor {
         if (found.isEmpty()) {
             throw new IOException("No usable OpenPGP public key found");
         }
-        found.sort(Comparator.comparingInt(r -> rank(r.encryptionKey.getAlgorithm())));
+        found.sort(Comparator.comparingInt(r -> rank(r.encryptionKey)));
         return found;
     }
 
@@ -100,22 +105,23 @@ public final class Encryptor {
         return found;
     }
 
-    private static int rank(int algorithm) {
-        return algorithm == org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM1024_X448 ? 0
-            : algorithm == org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM768_X25519 ? 1 : 2;
+    private static int rank(PGPPublicKey key) {
+        return key.getAlgorithm() == org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM1024_X448 ? 0
+            : 1 + Strength.of(key).ordinal();
     }
 
-    private static String describe(int algorithm) {
-        switch (algorithm) {
+    private static String describe(PGPPublicKey key) {
+        switch (key.getAlgorithm()) {
             case org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM1024_X448:
                 return "ML-KEM-1024+X448";
             case org.bouncycastle.bcpg.PublicKeyAlgorithmTags.MLKEM768_X25519:
                 return "ML-KEM-768+X25519";
             case org.bouncycastle.bcpg.PublicKeyAlgorithmTags.ECDH:
+                return Strength.curve(key) + " (not post-quantum)";
             case org.bouncycastle.bcpg.PublicKeyAlgorithmTags.X25519:
                 return "Curve25519 (not post-quantum)";
             default:
-                return "Algorithm " + algorithm;
+                return "Algorithm " + key.getAlgorithm();
         }
     }
 

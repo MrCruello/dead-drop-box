@@ -239,6 +239,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.senders.outputs.version }}
           NOTES: |
+            **After updating a drop box, senders who use GnuPG must fetch key 4 from its page.** Key 3 (Curve25519) is retired: files for it are refused. Keys 1 and 2 stay as they are. Key 4 uses P-521, is not post-quantum, and can be switched off in Settings.
+
+            New senders can no longer be approved with Ed25519, P-256 or short RSA keys. Senders approved earlier keep working with a warning, those with Ed25519, P-256 and similar curves until 31 December 2027. The README explains which algorithms are used, and why.
+
             **Dead drop**, to receive files. Its page also offers the encryption apps below to senders; you can switch that off in Settings:
 
             - **Android 8 or newer:** `DeadDrop.apk`

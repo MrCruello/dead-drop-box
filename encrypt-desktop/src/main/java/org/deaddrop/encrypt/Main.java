@@ -13,6 +13,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import org.deaddrop.core.Encryptor;
 import org.deaddrop.core.Signer;
+import org.deaddrop.core.SigningKey;
 
 /** Encrypts files for a drop box. Has no server, and uses the network only when told to send. */
 public final class Main {
@@ -93,8 +94,9 @@ public final class Main {
             throw new IllegalArgumentException("--send-key needs a private key file and the key file of a drop box");
         }
         Encryptor.Recipient recipient = readRecipient(args.get(1));
-        Sending.fromCommandLine(recipient, courier -> login ->
-            courier.sendPublicKey(recipient.address, KeyFiles.read(Path.of(args.get(0))), login));
+        SigningKey key = KeyFiles.read(Path.of(args.get(0)));
+        warn(key.warning);
+        Sending.fromCommandLine(recipient, courier -> login -> courier.sendPublicKey(recipient.address, key, login));
     }
 
     private static Encryptor.Recipient readRecipient(String keyFile) throws IOException {
@@ -121,12 +123,20 @@ public final class Main {
         }
         Signer signer = sign ? KeyFiles.unlock(Path.of(arguments.get(1))) : null;
         FileEncryptor.encrypt(file, out, recipient, signer);
+        warn(recipient.warning);
+        warn(signer == null ? "" : signer.key.warning);
         System.err.println("Encrypted with " + recipient.description + ", key " + recipient.fingerprint
             + (signer == null ? "\nNot signed" : "\nSigned by " + signer.key.name + ", key " + signer.key.fingerprint)
             + "\n" + out);
         if (send) {
             Sending.fromCommandLine(recipient, courier -> login ->
                 courier.sendFile(recipient.address, () -> Files.newInputStream(out), Files.size(out), login, (done, total) -> { }));
+        }
+    }
+
+    private static void warn(String warning) {
+        if (!warning.isEmpty()) {
+            System.err.println("Warning: " + warning);
         }
     }
 

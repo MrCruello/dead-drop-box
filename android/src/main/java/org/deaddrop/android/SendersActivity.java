@@ -101,7 +101,7 @@ public class SendersActivity extends Activity {
             List<PendingKeys.Waiting> found = new ArrayList<>();
             String message;
             try {
-                found = App.of(this).pending().list();
+                found = App.of(this).pending().list(App.of(this).senders());
                 message = getString(!found.isEmpty() ? R.string.waiting_some
                     : App.of(this).settings().acceptKeys ? R.string.waiting_none : R.string.waiting_off);
             } catch (IOException e) {
@@ -123,7 +123,7 @@ public class SendersActivity extends Activity {
     private View row(ViewGroup list, PendingKeys.Waiting one, List<ApprovedSenders.Sender> senders) {
         View row = getLayoutInflater().inflate(R.layout.sender, list, false);
         String details = one.key == null ? one.problem : getString(R.string.waiting_details, one.key.name,
-            one.key.description(), one.key.fingerprint);
+            one.problem.isEmpty() ? one.key.description() : one.problem, one.key.fingerprint);
         String known = null;
         for (ApprovedSenders.Sender sender : senders) {
             if (one.key != null && sender.fingerprint.equals(one.key.fingerprint)) {
@@ -137,7 +137,7 @@ public class SendersActivity extends Activity {
         Button approve = row.findViewById(R.id.rename_sender);
         approve.setText(R.string.approve);
         approve.setContentDescription(getString(R.string.approve_one, one.fileName));
-        approve.setEnabled(one.key != null);
+        approve.setEnabled(one.problem.isEmpty());
         approve.setOnClickListener(v -> askName(one.key, suggested, getString(R.string.approve_title),
             getString(R.string.approve_text, one.key.description(), one.key.fingerprint), R.string.approve,
             () -> change(pending -> pending.delete(one.key.fingerprint))));
@@ -202,6 +202,7 @@ public class SendersActivity extends Activity {
         problem("");
         try {
             ApprovedSenders.Sender sender = ApprovedSenders.read(key.getText().toString());
+            App.of(this).senders().checkKind(sender);
             askName(sender, sender.name, getString(R.string.approve_title),
                 getString(R.string.approve_text, sender.description(), sender.fingerprint), R.string.approve,
                 () -> {

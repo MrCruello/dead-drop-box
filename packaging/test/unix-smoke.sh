@@ -36,6 +36,30 @@ if java -jar encrypt.jar --send keys.asc signed.txt refused.pgp; then echo 'FAIL
 echo 'a long passphrase' | java -jar encrypt.jar --send --sign 'Alice private signing key.asc' keys.asc signed.txt
 cmp signed.txt out/Alice/signed.txt
 
+drop config requireSignature=false > /dev/null
+
+# Key 4 comes and goes with its setting, and stays the same key.
+curl -sf http://127.0.0.1:18080/keys/4.asc -o 4.asc
+if curl -sf http://127.0.0.1:18080/keys/3.asc -o /dev/null; then echo 'FAILED: key 3 is retired'; exit 1; fi
+java -jar encrypt.jar 4.asc signed.txt four.pgp
+offers() { for i in $(seq 60); do [ "$(curl -s -o "$2" -w '%{http_code}' http://127.0.0.1:18080/keys/4.asc)" = "$1" ] && return; sleep 1; done; echo "FAILED: key 4 is not $1"; exit 1; }
+drop config offerP521=false > /dev/null
+offers 404 /dev/null
+answer=$(curl -s -T four.pgp http://127.0.0.1:18080/upload/)
+case $answer in *'encrypted to key 4'*) ;; *) echo "FAILED: file for key 4 answered with $answer"; exit 1;; esac
+drop config offerP521=true > /dev/null
+offers 200 again.asc
+cmp 4.asc again.asc
+curl -sf -T four.pgp http://127.0.0.1:18080/upload/
+if command -v gpg > /dev/null; then
+  export GNUPGHOME=$PWD/gnupg; mkdir -m 700 gnupg
+  gpg --batch --quiet --import 4.asc
+  echo 'from GnuPG' > gnupg.txt
+  gpg --batch --quiet --trust-model always -r 'Dead drop box' -o gnupg.pgp -e gnupg.txt
+  curl -sf -T gnupg.pgp http://127.0.0.1:18080/upload/
+  cmp gnupg.txt out/gnupg.txt
+fi
+
 drop autostart off
 if curl -s -m 3 http://127.0.0.1:18080/ -o /dev/null; then echo 'FAILED: still running after autostart off'; exit 1; fi
 echo "ok: $*"

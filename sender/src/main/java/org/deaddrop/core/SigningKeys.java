@@ -13,8 +13,6 @@ import org.bouncycastle.openpgp.api.bc.BcOpenPGPImplementation;
 
 /** Decides which OpenPGP keys may sign files. Senders and drop boxes follow the same rules. */
 final class SigningKeys {
-    private static final int MIN_RSA_BITS = 2048;
-
     private SigningKeys() {
     }
 
@@ -28,35 +26,25 @@ final class SigningKeys {
     /** The keys of this owner that may sign files now: not expired, not revoked, and strong enough. */
     static List<PGPPublicKey> usable(OpenPGPCertificate certificate, Date now) {
         List<PGPPublicKey> found = new ArrayList<>();
-        for (OpenPGPCertificate.OpenPGPComponentKey key : certificate.getSigningKeys(now)) {
-            if (isStrong(key.getPGPPublicKey())) {
-                found.add(key.getPGPPublicKey());
+        for (OpenPGPCertificate.OpenPGPComponentKey component : certificate.getSigningKeys(now)) {
+            PGPPublicKey key = component.getPGPPublicKey();
+            boolean ended = strength(certificate, key) == Strength.OUTDATED && now.getTime() >= Strength.OUTDATED_ENDS;
+            if (Strength.of(key) != Strength.UNSUPPORTED && name(key) != null && !ended) {
+                found.add(key);
             }
         }
         return found;
     }
 
-    private static boolean isStrong(PGPPublicKey key) {
-        switch (key.getAlgorithm()) {
-            case PublicKeyAlgorithmTags.RSA_GENERAL:
-            case PublicKeyAlgorithmTags.RSA_SIGN:
-                return key.getBitStrength() >= MIN_RSA_BITS;
-            default:
-                return name(key) != null;
-        }
+    /** A signing key is worth no more than the main key that vouches for it: who breaks that one can add others. */
+    static Strength strength(OpenPGPCertificate certificate, PGPPublicKey key) {
+        return Strength.worse(Strength.of(key), mainStrength(certificate));
     }
 
-    static boolean isPostQuantum(PGPPublicKey key) {
-        switch (key.getAlgorithm()) {
-            case PublicKeyAlgorithmTags.MLDSA65_Ed25519:
-            case PublicKeyAlgorithmTags.MLDSA87_Ed448:
-            case PublicKeyAlgorithmTags.SLHDSA_SHAKE_128s:
-            case PublicKeyAlgorithmTags.SLHDSA_SHAKE_128f:
-            case PublicKeyAlgorithmTags.SLHDSA_SHAKE_256s:
-                return true;
-            default:
-                return false;
-        }
+    /** Main keys of a kind that may not sign files itself, such as DSA, were tolerated so far. They end as well. */
+    static Strength mainStrength(OpenPGPCertificate certificate) {
+        Strength main = Strength.of(certificate.getPrimaryKey().getPGPPublicKey());
+        return main == Strength.UNSUPPORTED ? Strength.OUTDATED : main;
     }
 
     /** For people, or null when this kind of key is not accepted. */
@@ -78,7 +66,7 @@ final class SigningKeys {
             case PublicKeyAlgorithmTags.EDDSA_LEGACY:
                 return "Ed25519";
             case PublicKeyAlgorithmTags.ECDSA:
-                return "ECDSA";
+                return "ECDSA " + Strength.curve(key);
             case PublicKeyAlgorithmTags.RSA_GENERAL:
             case PublicKeyAlgorithmTags.RSA_SIGN:
                 return "RSA " + key.getBitStrength();

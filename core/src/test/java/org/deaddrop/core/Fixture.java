@@ -7,10 +7,15 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Date;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.bouncycastle.openpgp.PGPException;
+import org.bouncycastle.openpgp.PGPSecretKeyRing;
+import org.bouncycastle.openpgp.operator.PGPKeyPairGenerator;
+import org.bouncycastle.openpgp.operator.bc.BcPGPKeyPairGeneratorProvider;
 
 /** One set of keys per test process, plus helpers to run a drop box in a temporary directory. */
 final class Fixture implements AutoCloseable {
@@ -30,7 +35,7 @@ final class Fixture implements AutoCloseable {
     static {
         try {
             KEY_DIR = Files.createTempDirectory("dropkeys");
-            KEYS = new KeyVault(KEY_DIR.toFile(), PLAIN).loadOrCreate("Dead drop box", m -> { });
+            KEYS = new KeyVault(KEY_DIR.toFile(), PLAIN).loadOrCreate(new Settings(), m -> { });
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -113,6 +118,21 @@ final class Fixture implements AutoCloseable {
         Encryptor.encrypt(new ByteArrayInputStream(data), name,
             Encryptor.readKeys(key(kind).armoredPublicKey).get(0), out);
         return out.toByteArray();
+    }
+
+    /** The key 3 that versions before 1.6 created. */
+    static PGPSecretKeyRing retiredKey(String name) throws PGPException {
+        PGPKeyPairGenerator generator = new BcPGPKeyPairGeneratorProvider().get(4, new Date());
+        return KeyFactory.v4(generator.generateLegacyEd25519KeyPair(), generator.generateLegacyX25519KeyPair(), name);
+    }
+
+    /** Stores a sender without today's rules for new ones. */
+    static void approveLikeEarlierVersions(File dataDir, ApprovedSenders.Sender key, String name) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write((name + "\n").getBytes("UTF-8"));
+        key.writeTo(out);
+        Path folder = Files.createDirectories(dataDir.toPath().resolve("senders"));
+        Files.write(folder.resolve(key.fingerprint.replace(" ", "") + ".sender"), out.toByteArray());
     }
 
     @Override

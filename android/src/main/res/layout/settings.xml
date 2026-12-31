@@ -29,6 +29,8 @@
         <EditText android:id="@+id/proxies" style="@style/Field" android:inputType="text|textNoSuggestions" android:importantForAutofill="no" />
         <Switch android:id="@+id/offer_apps" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/offer_apps" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/offer_apps_hint" />
+        <Switch android:id="@+id/offer_p521" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/offer_p521" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/offer_p521_hint" />
         <Switch android:id="@+id/require_signature" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/require_signature" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/require_signature_hint" />
         <Switch android:id="@+id/accept_keys" style="@style/Field" android:layout_marginTop="14dp" android:text="@string/accept_keys" />

@@ -131,7 +131,7 @@ class PartsTest {
         }
         File first = new File(keys, "key-1.secret");
         Files.write(first.toPath(), new byte[] {1, 2, 3});
-        assertThrows(IOException.class, () -> new KeyVault(keys, Fixture.PLAIN).loadOrCreate("Dead drop box", m -> { }));
+        assertThrows(IOException.class, () -> new KeyVault(keys, Fixture.PLAIN).loadOrCreate(new Settings(), m -> { }));
         assertEquals(3, first.length());
     }
 }

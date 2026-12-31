@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { encrypt, shorten } from '../src/encrypt.js';
 import { readKeys } from '../src/keys.js';
 
-// Public keys of a drop box that was created for this test and thrown away.
+// Public keys 1 and 2, the retired key 3, and key 4 of drop boxes that were created for this test and thrown away.
 const all = readFileSync(new URL('keys.asc', import.meta.url), 'utf8');
 const BLOCK = /-----BEGIN[^]*?-----END PGP PUBLIC KEY BLOCK-----/g;
 const blocks = all.match(BLOCK);
@@ -37,9 +37,10 @@ function split(data) {
 }
 
 test('lists the strongest key first, whatever the order', () => {
-  const names = ['ML-KEM-1024+X448', 'ML-KEM-768+X25519', 'Curve25519 (not post-quantum)'];
+  const names = ['ML-KEM-1024+X448', 'ML-KEM-768+X25519', 'P-521 (not post-quantum)', 'Curve25519 (not post-quantum)'];
   assert.deepEqual(readKeys(all).map((k) => k.description), names);
   assert.deepEqual(readKeys([...blocks].reverse().join('\r\n')).map((k) => k.description), names);
+  assert.deepEqual(readKeys(all).map((k) => Boolean(k.warning)), [false, false, false, true]);
   assert.match(readKeys(all)[0].fingerprint, /^([0-9A-F]{4} ){15}[0-9A-F]{4}$/);
 });
 
@@ -90,12 +91,12 @@ test('refuses an encryption key moved over from another owner', () => {
   assert.throws(() => readKeys(encode(Buffer.concat([...primary, ...foreign].map((p) => p.whole)))), /No usable/);
 });
 
-test('refuses revoked keys', () => {
-  const data = decode(blocks[2]);
+for (const [index, algorithm] of [[2, 22], [3, 19]]) test(`refuses revoked keys, algorithm ${algorithm}`, () => {
+  const data = decode(blocks[index]);
   const [primary, ...rest] = split(data).map((p) => p.whole);
-  const revocation = Buffer.from([0xc2, 10, 4, 0x20, 22, 8, 0, 0, 0, 0, 0, 0]);
+  const revocation = Buffer.from([0xc2, 10, 4, 0x20, algorithm, 8, 0, 0, 0, 0, 0, 0]);
   assert.throws(() => readKeys(encode(Buffer.concat([primary, revocation, ...rest]))), /revoked/);
-  const subkey = Buffer.from([0xc2, 10, 4, 0x28, 22, 8, 0, 0, 0, 0, 0, 0]);
+  const subkey = Buffer.from([0xc2, 10, 4, 0x28, algorithm, 8, 0, 0, 0, 0, 0, 0]);
   assert.throws(() => readKeys(encode(Buffer.concat([primary, ...rest, subkey]))), /No usable/);
 });
 

@@ -52,18 +52,20 @@ class InteropTest extends Interop {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void gnupgReadsWhatWeEncryptToItsOwnKey(boolean web) throws Exception {
+    @ValueSource(strings = {"java nistp521/ecdsa nistp521", "web nistp521/ecdsa nistp521", "java ed25519 cv25519", "web ed25519 cv25519"})
+    void gnupgReadsWhatWeEncryptToItsOwnKey(String kind) throws Exception {
+        boolean web = kind.startsWith("web");
+        String[] algorithm = {kind.split(" ")[1], kind.split(" ")[2]};
         assumeTrue(new File("/usr/bin/gpg").exists(), "gpg not installed");
         assumeTrue(!web || !WEB.isEmpty(), "WEB not set");
         File cert = dir.resolve("cert").toFile();
-        run(null, cert, "gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Test", "ed25519", "default", "0");
+        run(null, cert, "gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Test", algorithm[0], "default", "0");
         String fingerprint = "";
         run(null, cert, "gpg", "--batch", "--with-colons", "--list-keys");
         for (String line : Files.readAllLines(cert.toPath())) {
             fingerprint = line.startsWith("fpr") && fingerprint.isEmpty() ? line.split(":")[9] : fingerprint;
         }
-        run(null, cert, "gpg", "--batch", "--passphrase", "", "--quick-add-key", fingerprint, "cv25519", "encr", "0");
+        run(null, cert, "gpg", "--batch", "--passphrase", "", "--quick-add-key", fingerprint, algorithm[1], "encr", "0");
         run(null, cert, "gpg", "--batch", "--armor", "--export");
         for (int size : new int[] {0, 700_000}) {
             byte[] data = CryptoTest.random(size);
@@ -142,16 +144,16 @@ class InteropTest extends Interop {
     }
 
     @Test
-    void gnupgEncryptsForKeyThree() throws Exception {
+    void gnupgEncryptsForKeyFour() throws Exception {
         assumeTrue(new File("/usr/bin/gpg").exists(), "gpg not installed");
         byte[] data = "compressible ".repeat(9000).getBytes();
         File out = dir.resolve("log").toFile();
-        run(file("k.asc", Fixture.key(KeyKind.CURVE25519).armoredPublicKey.getBytes()), out, "gpg", "--batch", "--import");
+        run(file("k.asc", Fixture.key(KeyKind.P521).armoredPublicKey.getBytes()), out, "gpg", "--batch", "--import");
         File message = dir.resolve("m.gpg").toFile();
         for (String recipient : List.of("--recipient", "--hidden-recipient")) {
             run(null, message, "gpg", "--batch", "--yes", "--trust-model", "always", "-o", "-", recipient,
                 "Dead drop box", "--encrypt", file("data.txt", data).getPath());
-            assertDecrypts(message, data, KeyKind.CURVE25519);
+            assertDecrypts(message, data, KeyKind.P521);
         }
     }
 }

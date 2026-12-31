@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import org.bouncycastle.openpgp.PGPCompressedData;
 import org.bouncycastle.openpgp.PGPEncryptedData;
@@ -57,6 +58,8 @@ public final class Decryptor {
 
     private final List<DropKey> keys;
     private final List<ApprovedSenders.Sender> senders;
+    /** Decides which kinds of signing keys are still accepted. */
+    private final Date now;
 
     /** Accepts files from anyone and ignores signatures. */
     public Decryptor(List<DropKey> keys) {
@@ -65,8 +68,13 @@ public final class Decryptor {
 
     /** @param senders accepts only files signed by one of these; null accepts files from anyone */
     public Decryptor(List<DropKey> keys, List<ApprovedSenders.Sender> senders) {
+        this(keys, senders, new Date());
+    }
+
+    Decryptor(List<DropKey> keys, List<ApprovedSenders.Sender> senders, Date now) {
         this.keys = keys;
         this.senders = senders;
+        this.now = now;
     }
 
     public Result decrypt(File encrypted, OutputStream out, long maxSize) throws RejectedException, OutputException {
@@ -147,7 +155,7 @@ public final class Decryptor {
             if (packet instanceof PGPLiteralData) {
                 budget.lift();
                 PGPLiteralData literal = (PGPLiteralData) packet;
-                SignatureCheck check = senders == null ? null : new SignatureCheck(announced, senders);
+                SignatureCheck check = senders == null ? null : new SignatureCheck(announced, senders, now);
                 long size = copy(literal.getInputStream(), out, maxSize, check);
                 String sender = null;
                 if (check != null) {

@@ -63,6 +63,66 @@ class ServerTest {
             HttpResponse.BodyHandlers.ofString());
     }
 
+    private static byte[] encryptTo(String key) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Encryptor.encrypt(new java.io.ByteArrayInputStream(new byte[400_000]), "a", Encryptor.readKeys(key).get(0), out);
+        return out.toByteArray();
+    }
+
+    @Test
+    void refusesFilesForTheRetiredKeyWithTheReason() throws Exception {
+        java.nio.file.Path stored = f.root.resolve("data/keys/key-3.secret");
+        org.bouncycastle.openpgp.PGPSecretKeyRing old = Fixture.retiredKey("Dead drop box");
+        Files.write(stored, old.getEncoded());
+        f.start();
+        assertEquals(List.of("1", "2", "4"), f.box.keys().stream().map(k -> k.kind.id).collect(java.util.stream.Collectors.toList()));
+        assertEquals(404, get("/keys/3.asc").statusCode());
+        assertFalse(get("/").body().contains("Key 3") || get("/").body().contains("keys/3"));
+        assertEquals(3, Encryptor.readKeys(get("/keys/all.asc").body()).size());
+        String armored = new DropKey(null, old).armoredPublicKey;
+        assertFalse(Encryptor.readKeys(armored).get(0).warning.isEmpty());
+        byte[] message = encryptTo(armored);
+        for (HttpResponse<String> answer : List.of(put("a", message), form(message))) {
+            assertEquals(422, answer.statusCode());
+            assertTrue(answer.body().contains("encrypted to key 3") && answer.body().contains("key 1, 2 or 4"), answer.body());
+        }
+        assertEquals(List.of(), f.leftovers());
+        assertTrue(f.events.toString().contains("Key 3 (Curve25519) is no longer offered"));
+        assertTrue(f.events.toString().contains("encrypted to key 3, which is no longer accepted"));
+        assertArrayEquals(old.getEncoded(), Files.readAllBytes(stored), "the old key stays as it is");
+        f.box.close();
+        KeyVault.eraseAll(f.root.resolve("data/keys").toFile());
+        assertEquals(List.of(), Fixture.names(f.root.resolve("data/keys")));
+    }
+
+    @Test
+    void theP521KeyCanBeSwitchedOff() throws Exception {
+        assertTrue(new Settings().offerP521);
+        f.start();
+        String key = get("/keys/4.asc").body();
+        assertTrue(get("/").body().contains("use key 4"));
+        byte[] message = encryptTo(key);
+        assertEquals(200, put("a", message).statusCode());
+        Files.delete(f.output.resolve("a"));
+        f.box.close();
+
+        f.settings.offerP521 = false;
+        f.start();
+        assertEquals(404, get("/keys/4.asc").statusCode());
+        assertFalse(get("/").body().contains("P-521") || get("/").body().contains("use key 4"));
+        assertEquals(2, Encryptor.readKeys(get("/keys/all.asc").body()).size());
+        HttpResponse<String> answer = put("a", message);
+        assertEquals(422, answer.statusCode());
+        assertTrue(answer.body().contains("encrypted to key 4") && answer.body().contains("key 1 or 2."), answer.body());
+        assertEquals(List.of(), f.leftovers());
+        f.box.close();
+
+        f.settings.offerP521 = true;
+        f.start();
+        assertEquals(key, get("/keys/4.asc").body());
+        assertEquals(200, put("a", message).statusCode());
+    }
+
     @ParameterizedTest
     @EnumSource(KeyKind.class)
     void acceptsFilesForEachKey(KeyKind kind) throws Exception {
@@ -155,7 +215,7 @@ class ServerTest {
         }
         assertFalse((page + all).contains("PRIVATE KEY"));
         assertFalse(page.contains("<b>Box"));
-        assertEquals(404, get("/keys/4.asc").statusCode());
+        assertEquals(404, get("/keys/3.asc").statusCode());
         assertEquals(404, get("/keys/../keys/key-1.secret").statusCode());
         assertTrue(get("/").headers().firstValue("Content-Security-Policy").isPresent());
     }
@@ -221,7 +281,7 @@ class ServerTest {
         assertEquals(200, get("/").statusCode());
         assertEquals("/drop/", get("/drop").headers().firstValue("Location").orElse(""));
         assertEquals(200, http.send(HttpRequest.newBuilder(URI.create(f.url("/drop/upload/a%20b.pgp")))
-            .PUT(HttpRequest.BodyPublishers.ofByteArray(Fixture.encrypt(KeyKind.CURVE25519, "", new byte[5]))).build(),
+            .PUT(HttpRequest.BodyPublishers.ofByteArray(Fixture.encrypt(KeyKind.P521, "", new byte[5]))).build(),
             HttpResponse.BodyHandlers.ofString()).statusCode());
         assertEquals(1, f.leftovers().size());
     }

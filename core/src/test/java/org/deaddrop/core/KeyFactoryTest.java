@@ -26,7 +26,7 @@ class KeyFactoryTest {
         for (java.util.Iterator<PGPPublicKey> it = ring.getPublicKeys(); it.hasNext(); ) {
             PGPPublicKey key = it.next();
             algorithms.add(key.getAlgorithm());
-            assertEquals(kind == KeyKind.CURVE25519 ? 4 : 6, key.getVersion());
+            assertEquals(kind == KeyKind.P521 ? 4 : 6, key.getVersion());
             assertEquals(0, key.getValidSeconds(), "must not expire");
         }
         switch (kind) {
@@ -37,7 +37,7 @@ class KeyFactoryTest {
                 assertEquals(List.of(MLDSA65_Ed25519, MLKEM768_X25519), algorithms);
                 break;
             default:
-                assertEquals(List.of(EDDSA_LEGACY, ECDH), algorithms);
+                assertEquals(List.of(ECDSA, ECDH), algorithms);
         }
 
         // The high-level API checks every binding signature before it reports a usable component key.

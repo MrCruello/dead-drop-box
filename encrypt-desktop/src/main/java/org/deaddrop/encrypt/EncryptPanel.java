@@ -45,6 +45,7 @@ public final class EncryptPanel extends JPanel {
     private final JTextArea keyText = new JTextArea(8, 40);
     private final JComboBox<String> choice = new JComboBox<>();
     private final JTextArea fingerprint = new JTextArea(2, 40);
+    private final JTextArea warning = new JTextArea(2, 40);
     private final JTextField file = new JTextField(30);
     private final JTextField signKey = new JTextField(30);
     private final JPasswordField passphrase = new JPasswordField(20);
@@ -69,6 +70,12 @@ public final class EncryptPanel extends JPanel {
         fingerprint.setOpaque(false);
         fingerprint.setLineWrap(true);
         fingerprint.setWrapStyleWord(true);
+        warning.setName("warning");
+        warning.setFont(new JLabel().getFont().deriveFont(Font.BOLD));
+        warning.setEditable(false);
+        warning.setOpaque(false);
+        warning.setLineWrap(true);
+        warning.setWrapStyleWord(true);
         file.setName("file");
         signKey.setName("signKey");
         passphrase.setName("passphrase");
@@ -144,7 +151,10 @@ public final class EncryptPanel extends JPanel {
         row(1, "", null, loadRow, 0);
         row(2, "Encrypt to", choice, choice, 0);
         row(3, "Fingerprint", fingerprint, fingerprint, 0);
-        row(4, "", null, new JLabel("Compare the fingerprint with the owner of the drop box."), 0);
+        JPanel advice = new JPanel(new BorderLayout(0, 6));
+        advice.add(new JLabel("Compare the fingerprint with the owner of the drop box."), BorderLayout.NORTH);
+        advice.add(warning, BorderLayout.CENTER);
+        row(4, "", null, advice, 0);
         row(5, "File", file, fileRow, 0);
         row(6, "Sign with", signKey, signRow, 0);
         row(7, "", null, new JLabel("Your private signing key. Only for drop boxes that ask for signed files."), 0);
@@ -288,8 +298,11 @@ public final class EncryptPanel extends JPanel {
     }
 
     private void showFingerprint() {
-        int i = choice.getSelectedIndex();
-        fingerprint.setText(i >= 0 && i < recipients.size() ? recipients.get(i).fingerprint : "");
+        Encryptor.Recipient recipient = recipient();
+        fingerprint.setText(recipient == null ? "" : recipient.fingerprint);
+        warning.setText(recipient == null ? "" : recipient.warning);
+        warning.setVisible(!warning.getText().isEmpty());
+        revalidate();
     }
 
     private Encryptor.Recipient recipient() {
@@ -311,7 +324,7 @@ public final class EncryptPanel extends JPanel {
         Path file = Path.of(signKey.getText().trim());
         background(() -> KeyFiles.read(file), key -> {
             String text = "Only the public part of your signing key is sent. The owner will compare this fingerprint with you:\n"
-                + key.fingerprint + (DropAddress.isExposed(recipient.address) ? "\n\n" + Sending.EXPOSED : "");
+                + key.fingerprint + (key.warning.isEmpty() ? "" : "\n\n" + key.warning) + (DropAddress.isExposed(recipient.address) ? "\n\n" + Sending.EXPOSED : "");
             Object[] options = {"Send to " + recipient.address, "Cancel"};
             if (JOptionPane.showOptionDialog(this, Sending.wrapped(text), "Send your public key", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.QUESTION_MESSAGE, null, options, options[0]) == 0) {
@@ -336,7 +349,8 @@ public final class EncryptPanel extends JPanel {
         background(() -> {
             Signer signer = privateKey.isEmpty() ? null : KeyFiles.read(Path.of(privateKey)).unlock(typed);
             FileEncryptor.encrypt(in, out, recipient, signer);
-            return signer == null ? "Not signed." : "Signed by " + signer.key.name + ".";
+            return signer == null ? "Not signed." : "Signed by " + signer.key.name + "."
+                + (signer.key.warning.isEmpty() ? "" : "\n\n" + signer.key.warning);
         }, signed -> {
             busy(false);
             String text = "Encrypted with " + recipient.description + ".\n" + signed + "\n\nSaved as " + out + "\n\n"

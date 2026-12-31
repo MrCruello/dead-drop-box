@@ -19,7 +19,7 @@ public final class PendingKeys {
     /** One waiting file. */
     public static final class Waiting {
         public final String fileName;
-        /** Null when the file does not contain a key that could be approved. */
+        /** Null when the file does not contain a key that can sign. */
         public final ApprovedSenders.Sender key;
         /** Why it could not be approved, or empty. */
         public final String problem;
@@ -93,7 +93,24 @@ public final class PendingKeys {
     }
 
     /** All waiting files by name. Reads every one of them, so it can take a moment. */
-    public List<Waiting> list() throws IOException {
+    public List<Waiting> list(ApprovedSenders senders) throws IOException {
+        List<Waiting> found = new ArrayList<>();
+        for (Waiting waiting : list()) {
+            String problem = waiting.problem;
+            if (waiting.key != null) {
+                try {
+                    senders.checkKind(waiting.key);
+                } catch (PublicKeyException e) {
+                    problem = e.getMessage();
+                }
+            }
+            found.add(new Waiting(waiting.fileName, waiting.key, problem));
+        }
+        return found;
+    }
+
+    /** Without looking for old kinds of keys, which can only be deleted. */
+    List<Waiting> list() throws IOException {
         List<String> names = new ArrayList<>(folder.list(FOLDER));
         Collections.sort(names);
         List<Waiting> found = new ArrayList<>();

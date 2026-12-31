@@ -43,7 +43,8 @@ final class WebPage {
                 .append("</a></p><details><summary>Show key text</summary><pre>")
                 .append(escape(key.armoredPublicKey)).append("</pre></details></section>");
         }
-        html.append("<p><a href=\"").append(base).append("/keys/all.asc\">Download all keys in one file</a> (GnuPG cannot read this file; use key 3)</p>");
+        html.append("<p><a href=\"").append(base).append("/keys/all.asc\">Download all keys in one file</a> (GnuPG cannot read this file")
+            .append(settings.offerP521 ? "; use key 4)</p>" : ")</p>");
         apps(html, base, apps);
         html.append("<h2>").append(apps.isEmpty() ? 2 : 3).append(". Upload the encrypted file</h2><form method=post enctype=\"multipart/form-data\" action=\"")
             .append(base).append("/upload\"><label for=f>Encrypted file (.pgp, .gpg or .asc), at most ")

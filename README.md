@@ -7,23 +7,52 @@ rejected and erased.
 It speaks plain HTTP on purpose and is meant to run **behind a gateway of your choice**, such as nginx, Caddy, a
 Cloudflare Tunnel or a Tor onion service.
 
-## The three keys
+## The keys
 
-Each drop box creates its own keys at the first start.
+Each drop box creates its own three keys at the first start.
 
 | Key | Format | Signing | Encryption |
 |---|---|---|---|
 | 1 | OpenPGP v6 | ML-DSA-87+Ed448, SLH-DSA-SHAKE-256s | ML-KEM-1024+X448 |
 | 2 | OpenPGP v6 | ML-DSA-65+Ed25519 | ML-KEM-768+X25519 |
-| 3 | OpenPGP v4 | Ed25519 | X25519 |
+| 4 | OpenPGP v4 | ECDSA P-521 | ECDH P-521 |
 
-Keys 1 and 2 are post-quantum hybrids following RFC 9580 and RFC 9980. Key 3 is not post-quantum; it exists because
+Keys 1 and 2 are post-quantum hybrids following RFC 9580 and RFC 9980. Key 4 is not post-quantum; it exists because
 GnuPG 2.4 and other older programs cannot use v6 keys. Senders should use the first key their software supports.
+
+If nobody needs key 4, switch off *Offer the P-521 key for GnuPG* in Settings, or use
+`java -jar deaddrop.jar config offerP521=false`. Files for it are then refused. Switching it on again brings back the same key.
+
+**Key 3 is retired.** Up to version 1.5.0 there was a key 3 with Curve25519. Since 1.6.0 it is no longer created, published or
+accepted, and files for it are refused with an explanation. Senders who used it need key 4. Its file stays on your device,
+unused, until you press *Replace keys*.
 
 New keys are named after the *Public URL* in Settings, for example `Dead drop box (https://drop.example.org)`, so senders
 can tell drop boxes apart. Anyone who has a public key can read that address. Without a public URL the name is just
 `Dead drop box`. Changing the URL does not change existing keys: use *Replace keys* for that, but files encrypted to the
 old keys can then no longer be received.
+
+### Which algorithms, and why
+
+On 30 December 2026 the NSA, CISA, NIST and others published a
+[joint statement](https://www.nist.gov/news-events/news/2026/12/usg-follow-joint-statement-post-quantum-cryptography): elliptic
+curves other than P-384 and P-521 should be replaced quickly by NIST's post-quantum standards.
+[NIST's timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines) say when each one ends:
+
+| Algorithm | NIST | Used here |
+|---|---|---|
+| ML-KEM, ML-DSA, SLH-DSA, AES-256 | acceptable | keys 1 and 2, new signing keys |
+| P-384, P-521, RSA | acceptable through 2028, deprecated from 2029, disallowed from 2033 | key 4, and senders' own keys |
+| P-256, Ed25519 and other curves under 384 bits | deprecated now, disallowed after 2027 | only for senders approved earlier |
+
+- Keys 1 and 2 also contain a curve (X448, Ed448, X25519, Ed25519). NIST's timeline allows an older curve beside ML-KEM. An
+  attacker has to break both parts.
+- NIST does not name X25519. It is treated like Ed25519 here, because it is a curve of the same size.
+- **Key 4 does not protect against someone who records a file today and decrypts it with a quantum computer later.** Use key 1
+  or 2 for anything that must stay secret for long.
+- Key 4 uses the older OpenPGP v4 format, because GnuPG 2.4 cannot read v6. That format uses SHA-1 for the key's fingerprint and
+  to detect changes inside the encryption, but not for signatures. NIST ends SHA-1 after 2030.
+- "Acceptable" is about the algorithms. These programs are **not** FIPS 140 validated, and no authority has approved them.
 
 ## Install
 
@@ -59,6 +88,12 @@ The server listens on `127.0.0.1:8080` by default. If the gateway is on another 
 `0.0.0.0` and add the gateway's address to *Trusted gateways*, so login throttling sees the real visitors. The gateway
 **must** provide HTTPS or Tor: with plain HTTP, anyone on the path can read the password, or replace the published keys
 with their own. Senders should compare fingerprints with you through another channel in any case.
+
+Files are protected by their own encryption, but the login and submitted public keys only by the gateway. To protect those
+against later quantum computers too, let the gateway offer the TLS 1.3 key exchange `X25519MLKEM768` or
+`SecP384r1MLKEM1024`, with an RSA or P-384 certificate. For nginx with OpenSSL 3.5 or later that is
+`ssl_ecdh_curve X25519MLKEM768:SecP384r1MLKEM1024:secp384r1;`. Current browsers support the first one. The Java and Android
+apps use the TLS of their system, which may not be post-quantum.
 
 nginx, under a path (set *Path prefix* to `/drop`):
 
@@ -147,10 +182,13 @@ With other OpenPGP programs:
 
 ```
 rsop encrypt 1.asc < report.pdf > report.pdf.pgp
-gpg --import 3.asc && gpg -r "Dead drop box" -e report.pdf
+gpg --import 4.asc && gpg -r "Dead drop box" -e report.pdf
 ```
 
-GnuPG 2.4 needs key 3 and cannot read the combined `all.asc`.
+Copies of `DeadDropEncrypt.html` saved before 1.6.0 can use keys 1 and 2, but not key 4.
+
+GnuPG 2.4 needs key 4 and cannot read the combined `all.asc`. If `gpg` still knows an older key of this drop box, name the new
+one by its fingerprint: `gpg -r FINGERPRINT -e report.pdf`.
 
 ## Only signed files from approved senders
 
@@ -178,8 +216,17 @@ java -jar deaddrop.jar config requireSignature=true                             
 java -jar deaddrop-encrypt.jar --sign "Alice private signing key.asc" key.asc report.pdf  # sender, every file
 ```
 
-New keys use ML-DSA-87+Ed448, which is post-quantum. Existing OpenPGP keys can be approved too: ML-DSA, SLH-DSA, Ed25519,
-Ed448, ECDSA, and RSA from 2048 bits, with SHA-2 or SHA-3. The Android, Windows and Java apps can also sign with such
+New keys use ML-DSA-87+Ed448, which is post-quantum. Existing OpenPGP keys can be approved too, with SHA-2 or SHA-3:
+
+| Sender's key | New | Approved before 1.6.0 |
+|---|---|---|
+| ML-DSA, SLH-DSA | yes | works |
+| RSA from 3072 bits, ECDSA P-384 and P-521, Ed448 | yes | works |
+| RSA from 2048 to 3071 bits | no | works, with a warning |
+| Ed25519, ECDSA P-256 and other curves | no | works with a warning until 31 December 2027 (UTC), then refused |
+
+If the main key of a sender is weaker than the key that signs, the main key counts. An approved key can still be renewed,
+for example after its owner extended it. The Android, Windows and Java apps can also sign with such
 keys; the browser page only with keys made by Dead Drop Encrypt. With other programs:
 
 ```
@@ -221,7 +268,7 @@ java -jar deaddrop.jar senders approve FINGERPRINT Alice         # or: senders r
 
 ## What is accepted
 
-- OpenPGP messages, binary or armored, encrypted to one of the three keys, with integrity protection
+- OpenPGP messages, binary or armored, encrypted to one of the keys on the page, with integrity protection
 - One file per upload, within the size limits in Settings
 - If you switched that on: only with a valid signature from an approved sender
 
@@ -249,8 +296,8 @@ Needs JDK 21, plus the Android SDK (`ANDROID_HOME`) for the Android apps and Nod
 ```
 (cd encrypt-web && npm ci && npm test && npm run build) # encrypt-web/build/DeadDropEncrypt.html
 ./gradlew test appJar assembleDebug                     # the jars are in desktop/build/app and encrypt-desktop/build/app
-packaging/windows/build.sh 1.5.0 encrypt                # needs mingw-w64 and zip on Linux
-packaging/windows/build.sh 1.5.0 server                 # also needs nsis
+packaging/windows/build.sh 1.6.0 encrypt                # needs mingw-w64 and zip on Linux
+packaging/windows/build.sh 1.6.0 server                 # also needs nsis
 ```
 
 A drop box built this way offers no encryption apps. To pack them in, put the four files under their release names into

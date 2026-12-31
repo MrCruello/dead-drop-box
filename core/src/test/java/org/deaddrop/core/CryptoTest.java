@@ -161,14 +161,14 @@ class CryptoTest {
 
     @Test
     void refusesMissingIntegrityProtection() throws Exception {
-        byte[] message = message(to(KeyKind.CURVE25519), false, literal(random(500)));
+        byte[] message = message(to(KeyKind.P521), false, literal(random(500)));
         assertEquals(MessageInspector.Verdict.REJECT, inspect(message));
         assertThrows(RejectedException.class, () -> decrypt(message, MB));
     }
 
     @Test
     void refusesDecompressionBombs() throws Exception {
-        byte[] bomb = message(to(KeyKind.CURVE25519), true, zip(literal(new byte[50_000_000])));
+        byte[] bomb = message(to(KeyKind.P521), true, zip(literal(new byte[50_000_000])));
         assertTrue(bomb.length < 200_000);
         assertThrows(RejectedException.class, () -> decrypt(bomb, MB));
 
@@ -177,7 +177,7 @@ class CryptoTest {
         padding.write(0xC0 | PacketTags.PADDING);
         padding.write(new byte[] {(byte) 255, 2, (byte) 250, (byte) 240, (byte) 128});
         padding.write(new byte[50_000_000]);
-        byte[] hidden = message(to(KeyKind.CURVE25519), true, zip(padding.toByteArray()));
+        byte[] hidden = message(to(KeyKind.P521), true, zip(padding.toByteArray()));
         RejectedException e = assertThrows(RejectedException.class, () -> decrypt(hidden, MB));
         assertTrue(e.getMessage().contains("too much data"), e.getMessage());
     }
@@ -194,7 +194,7 @@ class CryptoTest {
 
     @Test
     void refusesEncryptedNonFiles() throws Exception {
-        byte[] message = message(to(KeyKind.CURVE25519), true, "raw bytes, no packet".getBytes());
+        byte[] message = message(to(KeyKind.P521), true, "raw bytes, no packet".getBytes());
         assertThrows(RejectedException.class, () -> decrypt(message, MB));
     }
 

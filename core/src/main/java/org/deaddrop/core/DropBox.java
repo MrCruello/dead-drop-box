@@ -10,7 +10,10 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Ties keys, settings, storage and the HTTP server together. One running instance per data directory. */
 public final class DropBox implements AutoCloseable {
@@ -24,6 +27,8 @@ public final class DropBox implements AutoCloseable {
     private final ApprovedSenders senders;
     private final FileChannel lockChannel;
     private final List<DropKey> keys;
+    /** Keys on this computer that are not offered, by number. */
+    private final Map<String, DropKey> inactive;
     private final DropServer server;
 
     private DropBox(File dataDir, SecretProtector protector, Settings settings, OutputFolder output,
@@ -44,12 +49,46 @@ public final class DropBox implements AutoCloseable {
             tempDir = new File(dataDir, "tmp");
             prepare(tempDir);
             eraseLeftovers();
-            keys = new KeyVault(new File(dataDir, "keys"), protector).loadOrCreate(settings.keyName(), listener);
+            KeyVault vault = new KeyVault(new File(dataDir, "keys"), protector);
+            keys = vault.loadOrCreate(settings, listener);
+            inactive = vault.inactive(settings, listener);
+            if (inactive.containsKey(KeyKind.RETIRED)) {
+                listener.onEvent("Key 3 (Curve25519) is no longer offered or accepted. Senders who use GnuPG need key 4"
+                    + (settings.offerP521 ? "" : ", which is switched off in the settings"));
+            }
+            warnAboutSenders();
             server = new DropServer(this);
             started = true;
         } finally {
             if (!started) {
                 lockChannel.close();
+            }
+        }
+    }
+
+    private void warnAboutSenders() {
+        if (!settings.requireSignature) {
+            return;
+        }
+        try {
+            for (ApprovedSenders.Sender sender : senders.list()) {
+                if (sender.needsNewKey()) {
+                    listener.onEvent("Approved sender " + sender.name + ": " + sender.description());
+                }
+            }
+        } catch (IOException e) {
+            // Not a reason to stop: every upload reads the list again and is refused while it is damaged.
+            listener.onEvent("The approved senders cannot be read: " + e.getMessage());
+        }
+    }
+
+    /** @throws UnusedKeyException when this refused file starts like one for a key that is not offered */
+    void explainRefusal(byte[] prefix, boolean complete) throws UnusedKeyException {
+        for (Map.Entry<String, DropKey> key : inactive.entrySet()) {
+            MessageInspector inspector = new MessageInspector(Collections.singletonList(key.getValue()), false);
+            if (inspector.inspect(prefix, complete) == MessageInspector.Verdict.ACCEPT) {
+                throw new UnusedKeyException(key.getKey(),
+                    keys.stream().map(k -> k.kind.id).collect(Collectors.joining(", ")).replaceFirst(", (\\d+)$", " or $1"));
             }
         }
     }
@@ -127,6 +166,7 @@ public final class DropBox implements AutoCloseable {
     String receiveKey(File upload, String uploadName) throws IOException {
         try {
             ApprovedSenders.Sender key = ApprovedSenders.read(Files.readAllBytes(upload.toPath()));
+            senders.checkKind(key);
             String name = pending.add(key, uploadName, tempDir);
             listener.onEvent("Received a public key from a visitor: " + name + ", waiting for approval");
             return key.fingerprint;

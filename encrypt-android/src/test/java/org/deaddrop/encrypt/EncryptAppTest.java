@@ -54,8 +54,22 @@ public class EncryptAppTest {
             public byte[] unprotect(byte[] stored) {
                 return stored.clone();
             }
-        }).loadOrCreate("Dead drop box", m -> { });
+        }).loadOrCreate(new org.deaddrop.core.Settings(), m -> { });
     }
+
+    /** Key 3 of a drop box before version 1.6, created for tests and thrown away. */
+    private static final String RETIRED = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n"
+        + "\n"
+        + "mDMEazGkFhYJKwYBBAHaRw8BAQdAf3k5A15hAguixAtevcqB0QeOy8NG+JH5lv7Z\n"
+        + "U+gYv3W0DURlYWQgZHJvcCBib3jCgwQTFgoAKwWCazGkFgKbAwMLCQcDFQoIAh4B\n"
+        + "FiEEbqBHCuR9DAHw1jKN0CJ0gtps2X0ACgkQ0CJ0gtps2X3BWAD9G+mVB0kdF0kc\n"
+        + "jxsYKkQxjEiy8Jw/j9gpvacP3CacG3UA/2utcBVuLycTvmNa1vquftr10m4ftpCn\n"
+        + "jksPZ3dTKXsGuDgEazGkFhIKKwYBBAGXVQEFAQEHQCpXQTnwErkmuHwanY1DNEfO\n"
+        + "h0GRpa0sBmjcB4pyqMNXAwEIB8J4BBgWCgAgBYJrMaQWApsMFiEEbqBHCuR9DAHw\n"
+        + "1jKN0CJ0gtps2X0ACgkQ0CJ0gtps2X3HQwEAvBzc8LKuVAo60DqgLn0SRZWblr50\n"
+        + "+svVh3yhC27DTqUA/2mfwy9LFxIQdVwDCoVepVmTt/J+FaFYlRH5YVLs1g4F\n"
+        + "=QjA7\n"
+        + "-----END PGP PUBLIC KEY BLOCK-----\n";
 
     private static void waitFor(BooleanSupplier done) throws InterruptedException {
         for (int i = 0; i < 400 && !done.getAsBoolean(); i++) {
@@ -82,9 +96,14 @@ public class EncryptAppTest {
         EncryptActivity first = controller.get();
         View button = first.findViewById(R.id.choose_encrypt);
         assertFalse(button.isEnabled());
+        TextView warning = first.findViewById(R.id.key_warning);
+        ((EditText) first.findViewById(R.id.key_text)).setText(RETIRED);
+        waitFor(() -> warning.getVisibility() == View.VISIBLE);
+        assertTrue(warning.getText().toString().contains("old kind"));
         ((EditText) first.findViewById(R.id.key_text)).setText(
             keys.get(2).armoredPublicKey + keys.get(1).armoredPublicKey + keys.get(0).armoredPublicKey);
-        waitFor(button::isEnabled);
+        waitFor(() -> warning.getVisibility() == View.GONE);
+        assertTrue(button.isEnabled());
         TextView fingerprint = first.findViewById(R.id.fingerprint);
         assertEquals(keys.get(0).fingerprint, fingerprint.getText().toString());
         ((Spinner) first.findViewById(R.id.choice)).setSelection(1);

@@ -284,7 +284,7 @@ final class MainWindow {
     }
 
     private static String replaceQuestion(Settings settings) {
-        return "All three keys are deleted and new ones created.\n"
+        return "All keys are deleted and new ones created.\n"
             + "Files encrypted to the old keys can no longer be received. This cannot be undone.\n\n"
             + "Name of the new keys, visible to everyone who gets them:\n" + settings.keyName()
             + (settings.publicUrl.isEmpty() ? "\n\nTo include your address, cancel and save a public URL in Settings first."
@@ -338,6 +338,7 @@ final class MainWindow {
         JTextField prefix = new JTextField(s.pathPrefix, 20);
         JTextField proxies = new JTextField(s.trustedProxies, 30);
         JCheckBox offer = new JCheckBox("Offer the encryption apps to senders", s.offerApps);
+        JCheckBox p521 = new JCheckBox("Offer the P-521 key for GnuPG", s.offerP521);
         JCheckBox signed = new JCheckBox("Accept only signed files from approved senders", s.requireSignature);
         JCheckBox keys = new JCheckBox("Accept public keys from visitors", s.acceptKeys);
         JSpinner upload = new JSpinner(new SpinnerNumberModel(s.maxUploadMb, 1, 1024 * 1024, 64));
@@ -366,6 +367,7 @@ final class MainWindow {
         row(form, "Path prefix", prefix, "Only if the gateway publishes the drop box under a path such as /drop.");
         row(form, "Trusted gateways", proxies, "Addresses whose X-Forwarded-For header is believed.");
         row(form, "Downloads", offer, "Without HTTPS or Tor on the gateway, others can swap these apps for tampered ones.");
+        row(form, "Key 4", p521, "Not post-quantum. While this is off, files for key 4 are refused.");
         row(form, "Senders", signed, "Each sender's files go into a folder of their own. See \"Approved senders\".");
         row(form, "", keys, "They wait under \"Approved senders\" until you approve them.");
         row(form, "Largest upload (MB)", upload, null);
@@ -387,6 +389,7 @@ final class MainWindow {
                 next.pathPrefix = prefix.getText();
                 next.trustedProxies = proxies.getText();
                 next.offerApps = offer.isSelected();
+                next.offerP521 = p521.isSelected();
                 if (signed.isSelected() && !next.requireSignature) {
                     app.senders().checkNotEmpty();
                 }

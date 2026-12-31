@@ -59,6 +59,7 @@ function showKeys(found, problem = '') {
 
 function showFingerprint() {
   $('fingerprint').textContent = keys[$('choice').value]?.fingerprint ?? '';
+  $('key-warning').textContent = keys[$('choice').value]?.warning ?? '';
   if (SENDING) showSendButtons();
 }
 

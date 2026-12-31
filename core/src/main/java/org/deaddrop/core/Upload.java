@@ -87,6 +87,7 @@ abstract class Upload implements AutoCloseable {
         }
         MessageInspector.Verdict verdict = inspector.inspect(prefix, complete);
         if (verdict == MessageInspector.Verdict.REJECT) {
+            box.explainRefusal(prefix, complete);
             throw new RejectedException("not an OpenPGP message for one of our keys");
         }
         accepted = verdict == MessageInspector.Verdict.ACCEPT;

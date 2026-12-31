@@ -50,8 +50,35 @@ public final class ApprovedSenders {
         }
 
         /** Empty when the key has expired and its signatures are refused. */
-        List<PGPPublicKey> signingKeys() {
-            return SigningKeys.usable(SigningKeys.certificate(ring), new Date());
+        List<PGPPublicKey> signingKeys(Date now) {
+            return SigningKeys.usable(SigningKeys.certificate(ring), now);
+        }
+
+        /** The weakest of the main key and the keys that sign. */
+        private Strength strength() {
+            Strength strength = SigningKeys.mainStrength(SigningKeys.certificate(ring));
+            for (PGPPublicKey key : signingKeys(new Date())) {
+                strength = Strength.worse(strength, Strength.of(key));
+            }
+            return strength;
+        }
+
+        /** True for old kinds of keys, which only stay accepted from senders who were approved before. */
+        boolean needsNewKey() {
+            return strength().isWorseThan(Strength.ACCEPTABLE);
+        }
+
+        private String kinds() {
+            Set<String> names = new LinkedHashSet<>();
+            for (PGPPublicKey key : signingKeys(new Date())) {
+                names.add(SigningKeys.name(key));
+            }
+            PGPPublicKey main = ring.getPublicKey();
+            String kind = SigningKeys.name(main);
+            if (!names.contains(kind == null ? "" : kind) && Strength.of(main) != Strength.POST_QUANTUM) {
+                names.add("vouched for by " + (kind == null ? "another kind of key" : kind));
+            }
+            return String.join(", ", names);
         }
 
         void writeTo(OutputStream out) throws IOException {
@@ -62,17 +89,19 @@ public final class ApprovedSenders {
 
         /** The kinds of signature this key makes, for people. */
         public String description() {
-            List<PGPPublicKey> keys = signingKeys();
-            if (keys.isEmpty()) {
+            if (signingKeys(new Date()).isEmpty()) {
                 return "expired or no longer accepted";
             }
-            Set<String> names = new LinkedHashSet<>();
-            boolean postQuantum = true;
-            for (PGPPublicKey key : keys) {
-                names.add(SigningKeys.name(key));
-                postQuantum &= SigningKeys.isPostQuantum(key);
+            switch (strength()) {
+                case POST_QUANTUM:
+                    return kinds() + " (post-quantum)";
+                case ACCEPTABLE:
+                    return kinds() + " (not post-quantum)";
+                case WEAK:
+                    return kinds() + " (not post-quantum). Old kind: ask for a new key";
+                default:
+                    return kinds() + " (not post-quantum). Old kind, refused after 31 December 2027: ask for a new key";
             }
-            return String.join(", ", names) + (postQuantum ? " (post-quantum)" : " (not post-quantum)");
         }
     }
 
@@ -128,7 +157,7 @@ public final class ApprovedSenders {
 
     private static Sender suggest(PGPPublicKeyRing ring) throws IOException {
         try {
-            if (new Sender("", ring).signingKeys().isEmpty()) {
+            if (new Sender("", ring).signingKeys(new Date()).isEmpty()) {
                 throw new PublicKeyException(PublicKeyException.Reason.UNUSABLE,
                     "This key cannot sign files: it is expired, revoked, too weak, or not made for signing");
             }
@@ -204,8 +233,23 @@ public final class ApprovedSenders {
         return found;
     }
 
+    /** Refuses old kinds of keys, except from someone who is already approved with the same key. */
+    public void checkKind(Sender key) throws IOException {
+        if (!key.needsNewKey()) {
+            return;
+        }
+        for (Sender other : list()) {
+            if (other.fingerprint.equals(key.fingerprint)) {
+                return;
+            }
+        }
+        throw new PublicKeyException(PublicKeyException.Reason.OUTDATED, "This key is of an old kind that is no longer"
+            + " approved (" + key.kinds() + "). Ask the sender to create a new signing key");
+    }
+
     /** Approves a key, or replaces the stored copy of the same key, for example after its owner extended it. */
     public synchronized Sender approve(Sender key, String name) throws IOException {
+        checkKind(key);
         Sender sender = new Sender(safe(name), key.ring);
         if (sender.name.isEmpty()) {
             throw new IOException("Enter a name for this sender");

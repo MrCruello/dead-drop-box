@@ -3,7 +3,7 @@ plugins {
     id 'com.android.library' version '8.13.2' apply false
 }
 ext { bcVersion = '1.87'; nettyVersion = '4.1.142.Final'; junitVersion = '5.13.4' }
-allprojects { group = 'org.deaddrop'; version = '1.5.0' }
+allprojects { group = 'org.deaddrop'; version = '1.6.0' }
 
 // Downloads the libraries without running anything, so that the workflow can repeat this when a server refuses.
 subprojects {
